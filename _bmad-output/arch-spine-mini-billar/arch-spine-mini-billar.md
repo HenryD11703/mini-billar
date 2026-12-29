@@ -70,12 +70,17 @@ flowchart LR
 ### AD-8: El desnivel es una altura sobre el plano
 - **Aplica a:** `physics`, `view`
 - **Evita:** que lo que se dibuja y lo que se calcula no coincidan.
-- **Regla:** `Table::ground` da altura y pendiente, y es la única fuente para la física y la malla. `view` lo exagera con `TALL` y todo lo que se apoya en el paño usa la misma exageración. Los choques se resuelven en el plano; vale mientras la pendiente sea menor a 0.35.
+- **Regla:** `Table::ground` da altura y pendiente, y es la única fuente para la física y la malla. Se dibuja exagerado con `physics::TALL` y todo lo que se apoya en el paño usa la misma exageración. Los choques se resuelven en el plano; vale mientras la pendiente sea menor a 0.35.
 
 ### AD-9: La guía de tiro es una simulación
 - **Aplica a:** `physics`, `game`, `view`
 - **Evita:** una guía que mienta cuando se agregue un peligro.
 - **Regla:** `World::preview` copia la mesa y corre los mismos pasos que el tiro. No hay fórmulas aparte.
+
+### AD-10: Una bola está apoyada o en el aire
+- **Aplica a:** `physics`
+- **Evita:** que las lomas lancen bolas sin querer y cambien niveles ya ajustados.
+- **Regla:** solo despega donde el suelo se corta. En el aire no hay fricción ni superficie. Los choques de una bola en el aire usan la altura dibujada (`TALL`), y cada obstáculo tiene su altura en `WALL_TOP`, `POST_TOP` y `MOVER_TOP`. La banda del borde usa una altura muy grande, nunca infinita: al interpolar daría un valor inválido.
 
 ## Convenciones
 
@@ -106,6 +111,5 @@ flowchart LR
 
 | Decisión | Cuándo |
 |---|---|
-| Altura y velocidad vertical de la bola | Al empezar saltos |
 | Ventana de escritorio con `winit` | Al empezar la versión de escritorio; hoy los números de las bolas los dibuja el navegador y ahí harán falta incluidos |
 | Niveles en archivos en vez de código | Cuando haya un editor o más de 15 niveles |

@@ -5,7 +5,7 @@
 use game::{Game, Kind};
 use glam::{DVec2, Mat4, Quat, Vec2, Vec3, Vec4, vec2, vec3};
 use glam::camera::rh::{proj::directx as proj, view as rh};
-use physics::{Path, R, Shape, Table};
+use physics::{Path, R, Relief, Shape, TALL, Table, WALL_TOP, World};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use render::{Frame, Material, Mesh, Patch, Vertex, rgb};
 
@@ -18,7 +18,6 @@ const WHITE: u32 = 0xfffaf0;
 /// Ancho del marco alrededor del área de juego.
 const RIM: f32 = 0.1;
 const FALL: f32 = 0.35;
-const TALL: f64 = 1.9;
 
 #[derive(Clone, Copy)]
 pub struct Aim {
@@ -195,8 +194,9 @@ impl Camera {
 #[derive(Default)]
 pub struct Scene {
     time: f32,
-    last: Vec<(DVec2, bool)>,
-    falling: Vec<(usize, f32, Vec2, Vec2)>,
+    last: Vec<(Vec3, bool)>,
+    /// Bola, tiempo, de dónde y hacia dónde.
+    falling: Vec<(usize, f32, Vec3, Vec2)>,
     phase: Vec<f32>,
     built: Option<usize>,
 }
@@ -209,13 +209,16 @@ impl Scene {
         }
         self.built = Some(game.level);
         let table = &game.world.table;
+        // Las rampas se dibujan aparte porque tienen cortes.
+        let mut smooth = table.clone();
+        smooth.reliefs.retain(|r| !matches!(r, Relief::Ramp { .. }));
         let over = 0.045;
-        let cell = if table.reliefs.is_empty() { 0.3 } else { 0.0125 };
+        let cell = if smooth.reliefs.is_empty() { 0.3 } else { 0.0125 };
         let size = table.size + 2.0 * over;
         let n = (size / cell).ceil();
         let vertex = |i: f64, j: f64| {
             let p = DVec2::new(i, j) / n * size - over;
-            let (y, g) = ground(table, p);
+            let (y, g) = ground(&smooth, p);
             [[p.x as f32, y as f32, p.y as f32], normal(g).to_array()]
         };
         let mut out = vec![];
@@ -258,7 +261,10 @@ impl Scene {
             f.add(Mesh::Tube, Material::Hole, rgb(0x2b3a40), m);
             disc(&mut f, vec2(p[0], p[1]), -0.09, p[2], rgb(0x06090a));
         }
-        for k in &table.walls {
+        self.jumps(&mut f, table);
+        // Las bandas llegan justo a la altura que una bola debe librar.
+        let tall = (WALL_TOP * TALL) as f32;
+        for k in table.walls.iter().filter(|w| !w.face) {
             let (a, b) = (k.a.as_vec2(), k.b.as_vec2());
             let half = 0.017;
             // Las bandas del borde crecen hacia afuera; las de adentro van centradas.
@@ -272,9 +278,9 @@ impl Scene {
             let edge = out != Vec2::ZERO;
             let thick = if edge { 2.0 * half } else { 0.012 };
             let color = if edge { rgb(0x0f4f60) } else { rgb(WHITE) };
-            beam(&mut f, a + out, b + out, 0.02, vec2(thick, 0.04), plain, color);
+            beam(&mut f, a + out, b + out, tall / 2.0 - 0.003, vec2(thick, tall - 0.006), plain, color);
             if !edge {
-                beam(&mut f, a, b, 0.043, vec2(thick, 0.006), plain, rgb(0xd9381e));
+                beam(&mut f, a, b, tall - 0.003, vec2(thick, 0.006), plain, rgb(0xd9381e));
             }
         }
         let shiny = Material::Plain { gloss: 0.6 };
@@ -306,11 +312,12 @@ impl Scene {
             let q = b.rot.as_quat();
             // Cambiar de ejes refleja el espacio, por eso el giro cambia de signo.
             let q = Quat::from_xyzw(-q.x, -q.z, -q.y, q.w);
-            ball(&mut f, i, b.pos.as_vec2(), r + ground(table, b.pos).0 as f32, q);
+            ball(&mut f, i, center(world, i), q);
         }
         for &(i, t, from, to) in &self.falling {
             let k = (t / FALL).min(1.0);
-            ball(&mut f, i, from.lerp(to, k.sqrt()), r - 0.09 * k * k, Quat::from_rotation_x(k * 3.0));
+            let p = vec2(from.x, from.z).lerp(to, k.sqrt());
+            ball(&mut f, i, vec3(p.x, from.y - 0.14 * k * k, p.y), Quat::from_rotation_x(k * 3.0));
         }
 
         // Guías
@@ -324,23 +331,68 @@ impl Scene {
         f
     }
 
+    /// Rampas y huecos.
+    fn jumps(&self, f: &mut Frame, table: &Table) {
+        let plain = Material::Plain { gloss: 0.0 };
+        for r in &table.reliefs {
+            if let Relief::Ramp { a, b, half, h } = *r {
+                let (len, d) = (a.distance(b), (b - a).as_vec2());
+                let size = vec3(len as f32, (h * TALL) as f32, 2.0 * half as f32);
+                let turn = Quat::from_rotation_y(-d.y.atan2(d.x));
+                let at = vec3(a.x as f32, 0.0005, a.y as f32);
+                let m = Mat4::from_scale_rotation_translation(size, turn, at);
+                f.add(Mesh::Wedge, Material::Ramp((len / (2.0 * half)) as f32), rgb(0xf0842c), m);
+            }
+        }
+        for q in &table.pits {
+            let (lo, hi) = (q[0].as_vec2(), q[1].as_vec2());
+            f.pits.push([lo.x, lo.y, hi.x, hi.y]);
+            let (mid, size) = ((lo + hi) / 2.0, hi - lo);
+            cube(f, Material::Unlit, rgb(0x05080c), vec3(mid.x, -0.097, mid.y), vec3(size.x, 0.004, size.y));
+            for (p, s) in [
+                (vec2(mid.x, lo.y), vec2(size.x, 0.004)),
+                (vec2(mid.x, hi.y), vec2(size.x, 0.004)),
+                (vec2(lo.x, mid.y), vec2(0.004, size.y)),
+                (vec2(hi.x, mid.y), vec2(0.004, size.y)),
+            ] {
+                // Pared que se oscurece hacia abajo y un borde rojo de aviso.
+                for k in 0..4 {
+                    let shade = [0x2f5f6e, 0x1c3d49, 0x10252d, 0x08131a][k];
+                    let y = -0.012 - 0.0235 * k as f32;
+                    cube(f, Material::Unlit, rgb(shade), vec3(p.x, y, p.y), vec3(s.x, 0.0235, s.y));
+                }
+                cube(f, plain, rgb(0xd9381e), vec3(p.x, 0.0006, p.y), vec3(s.x + 0.006, 0.002, s.y + 0.006));
+            }
+        }
+    }
+
     fn aim(&self, f: &mut Frame, game: &Game, aim: Aim) {
         let (from, d, r) = (game.world.balls[0].pos.as_vec2(), aim.dir.as_vec2(), R as f32);
         let table = &game.world.table;
         let guide = game.preview(aim.dir, game::strength(aim.pull), aim.side, aim.top);
-        let total: f64 = guide.path.windows(2).map(|w| w[0].distance(w[1])).sum();
+        let total: f64 = guide.path.windows(2).map(|w| w[0].truncate().distance(w[1].truncate())).sum();
         // Puntos a distancia pareja; si la guía se corta, se van achicando.
-        let end = if guide.hit.is_some() { total - R } else { total };
+        let end = if guide.hit.is_some() && !guide.lost { total - R } else { total };
         let (mut gone, mut next) = (0.0, R + 0.025);
         for w in guide.path.windows(2) {
-            let step = w[0].distance(w[1]);
+            let step = w[0].truncate().distance(w[1].truncate());
             while step > 0.0 && next <= gone + step && next < end {
                 let left = ((total - next) / 0.22).min(1.0) as f32;
                 let size = if guide.cut { 0.0018 + 0.0032 * left } else { 0.005 };
-                dot(f, table, w[0].lerp(w[1], (next - gone) / step).as_vec2(), size);
+                let p = w[0].lerp(w[1], (next - gone) / step);
+                if p.z > table.ground(p.truncate()).0 + 0.002 {
+                    let c = vec3(p.x as f32, (R + p.z * TALL) as f32, p.y as f32);
+                    let m = Mat4::from_scale_rotation_translation(Vec3::splat(0.0055), Quat::IDENTITY, c);
+                    f.add(Mesh::Sphere, Material::Unlit, rgb(SUN), m);
+                } else {
+                    dot(f, table, p.truncate().as_vec2(), size);
+                }
                 next += 0.03;
             }
             gone += step;
+        }
+        if let (true, Some(p)) = (guide.lost, guide.path.last()) {
+            ring(f, table, p.truncate().as_vec2(), r, rgb(0xff4a2e));
         }
         if let Some(hit) = guide.hit {
             ring(f, table, hit.at.as_vec2(), r, rgb(WHITE));
@@ -399,11 +451,11 @@ impl Scene {
 
     fn track(&mut self, game: &Game, dt: f32) {
         let world = &game.world;
-        let now: Vec<_> = world.balls.iter().map(|b| (b.pos, b.on_table)).collect();
+        let now: Vec<_> = world.balls.iter().enumerate().map(|(i, b)| (center(world, i), b.on_table)).collect();
         if self.last.len() == now.len() {
             for (i, (a, b)) in self.last.iter().zip(&now).enumerate() {
                 if a.1 && !b.1 {
-                    self.falling.push((i, 0.0, a.0.as_vec2(), b.0.as_vec2()));
+                    self.falling.push((i, 0.0, a.0, vec2(b.0.x, b.0.z)));
                 }
             }
         }
@@ -466,8 +518,13 @@ fn ring(f: &mut Frame, table: &Table, c: Vec2, r: f32, color: Vec4) {
 fn dot(f: &mut Frame, table: &Table, c: Vec2, r: f32) {
     decal(f, table, Mesh::Cylinder, c, r, rgb(WHITE));
 }
-fn ball(f: &mut Frame, i: usize, c: Vec2, y: f32, rot: Quat) {
-    let model = Mat4::from_scale_rotation_translation(Vec3::splat(R as f32), rot, vec3(c.x, y, c.y));
+/// Centro de una bola en pantalla.
+fn center(world: &World, i: usize) -> Vec3 {
+    let p = world.balls[i].pos;
+    vec3(p.x as f32, (R + world.height(i) * TALL) as f32, p.y as f32)
+}
+fn ball(f: &mut Frame, i: usize, c: Vec3, rot: Quat) {
+    let model = Mat4::from_scale_rotation_translation(Vec3::splat(R as f32), rot, c);
     f.add(Mesh::Sphere, Material::Ball(i as u32), rgb(BALLS[i % 10]), model);
 }
 

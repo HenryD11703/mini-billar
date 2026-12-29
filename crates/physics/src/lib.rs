@@ -5,6 +5,16 @@ use glam::{DQuat, DVec2, DVec3, dvec2};
 pub const R: f64 = 0.028575;
 pub const G: f64 = 9.81;
 pub const DT: f64 = 1.0 / 240.0;
+/// Las alturas se dibujan este tanto más altas para que se noten. Los choques de una
+/// bola en el aire usan lo dibujado, para que lo que se ve sea lo que choca.
+pub const TALL: f64 = 1.9;
+/// Altura que una bola debe librar para pasar por encima.
+pub const WALL_TOP: f64 = 0.024;
+pub const POST_TOP: f64 = 0.035;
+pub const MOVER_TOP: f64 = 0.045;
+/// Escalón que una bola sube sin chocar.
+const STEP: f64 = 0.004;
+const LAND_E: f64 = 0.35;
 const BALL_E: f64 = 0.95;
 const BALL_MU: f64 = 0.06;
 const WALL_E: f64 = 0.8;
@@ -85,6 +95,10 @@ pub struct Zone {
 pub struct Wall {
     pub a: DVec2,
     pub b: DVec2,
+    /// Altura en cada extremo.
+    pub top: [f64; 2],
+    /// Costado de una rampa: solo choca desde afuera, el lado de `(b - a).perp()`.
+    pub face: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -100,6 +114,8 @@ pub enum Relief {
     Bump { c: DVec2, radii: DVec2, h: f64 },
     /// Parte alta plana con rampas de ancho `ramp` alrededor.
     Mesa { min: DVec2, max: DVec2, ramp: f64, h: f64 },
+    /// Rampa de salto: sube de `a` a `b` y ahí se corta.
+    Ramp { a: DVec2, b: DVec2, half: f64, h: f64 },
 }
 
 impl Relief {
@@ -121,6 +137,16 @@ impl Relief {
                 let (x, dx) = side(p.x, min.x, max.x);
                 let (y, dy) = side(p.y, min.y, max.y);
                 (h * x * y, dvec2(dx * y, x * dy) * h)
+            }
+            Relief::Ramp { a, b, half, h } => {
+                let len = a.distance(b);
+                let d = (b - a) / len;
+                let (t, s) = ((p - a).dot(d) / len, (p - a).perp_dot(d));
+                if (0.0..=1.0).contains(&t) && s.abs() <= half {
+                    (h * t, d * h / len)
+                } else {
+                    (0.0, DVec2::ZERO)
+                }
             }
         }
     }
@@ -166,6 +192,8 @@ impl Mover {
 #[derive(Clone, Debug, Default)]
 pub struct Table {
     pub reliefs: Vec<Relief>,
+    /// Huecos sin fondo: esquina mínima y máxima.
+    pub pits: Vec<[DVec2; 2]>,
     pub movers: Vec<Mover>,
     pub size: DVec2,
     pub walls: Vec<Wall>,
@@ -175,6 +203,27 @@ pub struct Table {
 }
 
 impl Table {
+    /// Agrega una rampa de salto con sus costados.
+    pub fn add_ramp(&mut self, a: DVec2, b: DVec2, half: f64, h: f64) {
+        let side = (b - a).normalize().perp() * half;
+        self.reliefs.push(Relief::Ramp { a, b, half, h });
+        let mut face = |p: DVec2, q: DVec2, top: [f64; 2]| {
+            let outside = (p + q) / 2.0 - (a + b) / 2.0;
+            if (q - p).perp().dot(outside) > 0.0 {
+                self.walls.push(Wall { a: p, b: q, top, face: true });
+            } else {
+                self.walls.push(Wall { a: q, b: p, top: [top[1], top[0]], face: true });
+            }
+        };
+        face(a + side, b + side, [0.0, h]);
+        face(a - side, b - side, [0.0, h]);
+        face(b - side, b + side, [h, h]);
+    }
+
+    pub fn in_pit(&self, p: DVec2) -> bool {
+        self.pits.iter().any(|q| p.cmpge(q[0]).all() && p.cmple(q[1]).all())
+    }
+
     /// Altura y pendiente del paño en un punto.
     pub fn ground(&self, p: DVec2) -> (f64, DVec2) {
         self.reliefs.iter().map(|r| r.at(p)).fold((0.0, DVec2::ZERO), |a, b| (a.0 + b.0, a.1 + b.1))
@@ -189,6 +238,11 @@ pub struct Ball {
     pub on_table: bool,
     /// Orientación, solo para dibujarla rodando.
     pub rot: DQuat,
+    /// En el aire después de una rampa.
+    pub air: bool,
+    /// Altura y velocidad vertical; solo valen en el aire.
+    pub z: f64,
+    pub vz: f64,
     anchor: DVec2,
     still: u32,
     boosted: f64,
@@ -196,18 +250,20 @@ pub struct Ball {
 
 impl Ball {
     pub fn at(pos: DVec2) -> Self {
-        Ball { pos, vel: DVec2::ZERO, spin: DVec3::ZERO, on_table: true, rot: DQuat::IDENTITY, anchor: pos, still: 0, boosted: 0.0 }
+        Ball { pos, vel: DVec2::ZERO, spin: DVec3::ZERO, on_table: true, rot: DQuat::IDENTITY, air: false, z: 0.0, vz: 0.0, anchor: pos, still: 0, boosted: 0.0 }
     }
     /// Velocidad del punto que toca el paño.
     pub fn slip(&self) -> DVec2 {
         self.vel + dvec2(-self.spin.y, self.spin.x) * R
     }
     pub fn moving(&self) -> bool {
-        self.on_table && (self.vel != DVec2::ZERO || self.spin != DVec3::ZERO)
+        self.on_table && (self.air || self.vel != DVec2::ZERO || self.spin != DVec3::ZERO)
     }
     fn stop(&mut self) {
         self.vel = DVec2::ZERO;
         self.spin = DVec3::ZERO;
+        self.air = false;
+        self.vz = 0.0;
     }
     /// Impulso horizontal (por unidad de masa) en el punto que toca el paño.
     fn floor_impulse(&mut self, j: DVec2) {
@@ -227,6 +283,9 @@ pub enum Event {
     Balls { a: usize, b: usize, speed: f64 },
     Cushion { ball: usize, speed: f64 },
     Pocketed { ball: usize, pocket: usize },
+    /// Cayó en un hueco.
+    Fell { ball: usize },
+    Landed { ball: usize, speed: f64 },
 }
 
 #[derive(Clone, Debug, Default)]
@@ -240,8 +299,10 @@ pub struct World {
 /// Recorrido que tendría un tiro, para la guía.
 #[derive(Clone, Debug, Default)]
 pub struct Preview {
-    /// Un punto por paso.
-    pub path: Vec<DVec2>,
+    /// Un punto por paso; z es la altura real.
+    pub path: Vec<DVec3>,
+    /// Termina en un hueco.
+    pub lost: bool,
     /// Lo primero que toca. `None` si se detiene, cae o la guía se corta antes.
     pub hit: Option<Touch>,
     /// La guía se cortó: el tiro sigue, pero ya no se muestra.
@@ -256,9 +317,13 @@ pub struct Touch {
     pub ball: Option<(usize, DVec2)>,
 }
 
+/// Poste, su velocidad y su altura.
+type Obstacle = (Circle, DVec2, f64);
+
 #[derive(Clone, Copy)]
 enum Hit {
-    Balls(usize, usize),
+    /// Con la altura de la segunda respecto a la primera.
+    Balls(usize, usize, f64),
     /// Bola contra algo fijo; normal hacia la bola y velocidad de lo fijo.
     Fixed(usize, DVec2, DVec2),
 }
@@ -287,6 +352,12 @@ impl World {
         self.table.zones.iter().rev().find(|z| z.shape.contains(p)).map_or(CLOTH, |z| z.surface)
     }
 
+    /// Altura real de una bola.
+    pub fn height(&self, i: usize) -> f64 {
+        let b = &self.balls[i];
+        if b.air { b.z } else { self.table.ground(b.pos).0 }
+    }
+
     /// Tiro. `side` y `top` son el punto de golpe, de -1 a 1.
     pub fn shoot(&mut self, i: usize, dir: DVec2, speed: f64, side: f64, top: f64) {
         let d = dir.normalize_or_zero();
@@ -306,33 +377,36 @@ impl World {
         let mut w = self.clone();
         let (from, d) = (self.balls[i].pos, dir.normalize_or_zero());
         w.shoot(i, dir, speed, side, top);
-        let mut out = Preview { path: vec![from], ..Default::default() };
+        let mut out = Preview { path: vec![from.extend(self.height(i))], ..Default::default() };
         let (mut events, mut bent, mut far) = (vec![], 0.0, 0.0f64);
         for _ in 0..240 * 8 {
             let before = w.balls[i].pos;
             w.step(&mut events);
             let b = w.balls[i];
+            events.retain(|e| !matches!(e, Event::Landed { .. }));
+            let here = b.pos.extend(w.height(i));
             match events.first() {
                 Some(Event::Balls { a, b: j, .. }) => {
                     let other = if *a == i { *j } else { *a };
                     let out_dir = w.balls[other].vel.normalize_or(d);
                     let at = self.balls[other].pos - out_dir * 2.0 * R;
-                    out.path.push(at);
+                    out.path.push(at.extend(here.z));
                     out.hit = Some(Touch { at, ball: Some((other, out_dir)) });
                     break;
                 }
                 Some(Event::Cushion { .. }) => {
-                    out.path.push(b.pos);
+                    out.path.push(here);
                     out.hit = Some(Touch { at: b.pos, ball: None });
                     break;
                 }
-                Some(Event::Pocketed { .. }) => {
-                    out.path.push(b.pos);
+                Some(e) => {
+                    out.path.push(here);
+                    out.lost = matches!(e, Event::Fell { .. });
                     break;
                 }
                 None => {}
             }
-            out.path.push(b.pos);
+            out.path.push(here);
             let ahead = (b.pos - from).dot(d);
             if bent > 0.0 || (b.pos - from).perp_dot(d).abs() > 0.004 || ahead < far - 0.002 {
                 bent += b.pos.distance(before);
@@ -351,19 +425,26 @@ impl World {
 
     /// Avanza un paso fijo `DT`.
     pub fn step(&mut self, events: &mut Vec<Event>) {
+        let before: Vec<_> =
+            self.balls.iter().map(|b| (b.pos, self.table.ground(b.pos))).collect();
         for i in 0..self.balls.len() {
-            if self.balls[i].moving() {
+            if self.balls[i].air {
+                // En el aire solo empuja el viento.
+                let s = self.surface_at(self.balls[i].pos);
+                let gust = s.gust_at(self.time);
+                self.balls[i].vel += s.push * gust * DT;
+            } else if self.balls[i].moving() {
                 let s = self.surface_at(self.balls[i].pos);
                 let slope = self.table.ground(self.balls[i].pos).1;
                 forces(&mut self.balls[i], s, s.gust_at(self.time), slope);
             }
         }
         // Dentro del paso cada poste va en línea recta a velocidad constante.
-        let mut posts: Vec<(Circle, DVec2)> =
-            self.table.posts.iter().map(|c| (*c, DVec2::ZERO)).collect();
+        let mut posts: Vec<Obstacle> =
+            self.table.posts.iter().map(|c| (*c, DVec2::ZERO, POST_TOP)).collect();
         for m in &self.table.movers {
             let c = m.at(self.time);
-            posts.push((Circle { c, r: m.r }, (m.at(self.time + DT) - c) / DT));
+            posts.push((Circle { c, r: m.r }, (m.at(self.time + DT) - c) / DT, MOVER_TOP));
         }
         let mut left = DT;
         // Si se agota el límite, las bolas esperan al siguiente paso: nunca atraviesan nada.
@@ -371,7 +452,7 @@ impl World {
             let next = self.next_hit(left, &posts);
             let t = next.map_or(left, |n| n.0);
             self.advance(t, events);
-            for (c, v) in &mut posts {
+            for (c, v, _) in &mut posts {
                 c.c += *v * t;
             }
             left -= t;
@@ -380,10 +461,12 @@ impl World {
                 None => break,
             }
         }
+        self.fly(&before, events);
+        self.unstick(events);
         self.time += DT;
         for b in self.balls.iter_mut().filter(|b| b.moving()) {
             b.rot = (DQuat::from_scaled_axis(b.spin * DT) * b.rot).normalize();
-            if b.pos.distance_squared(b.anchor) > 1e-6 {
+            if b.air || b.pos.distance_squared(b.anchor) > 1e-6 {
                 b.anchor = b.pos;
                 b.still = 0;
             } else {
@@ -397,6 +480,78 @@ impl World {
         }
     }
 
+    /// Despegue, vuelo, aterrizaje y caída en huecos.
+    fn fly(&mut self, before: &[(DVec2, (f64, DVec2))], events: &mut Vec<Event>) {
+        for (i, (from, (g0, slope))) in before.iter().enumerate() {
+            let b = &mut self.balls[i];
+            if !b.on_table {
+                continue;
+            }
+            let (ground, now) = self.table.ground(b.pos);
+            if !b.air {
+                let z = g0 + slope.dot(b.pos - from);
+                // Solo despega donde el suelo se corta; en lomas suaves sigue pegada.
+                if z - ground > 0.003 {
+                    (b.air, b.z, b.vz) = (true, z, slope.dot(b.vel));
+                }
+            }
+            if b.air {
+                b.vz -= G * DT;
+                b.z += b.vz * DT;
+                if b.z > ground {
+                    continue;
+                }
+            }
+            if self.table.in_pit(b.pos) {
+                b.stop();
+                b.on_table = false;
+                events.push(Event::Fell { ball: i });
+            } else if b.air {
+                let hit = (now.dot(b.vel) - b.vz).max(0.0);
+                let grip = 0.2 * (1.0 + LAND_E) * hit;
+                let u = b.slip();
+                b.floor_impulse((-u * 2.0 / 7.0).clamp_length_max(grip));
+                b.z = ground;
+                if hit > 0.5 {
+                    b.vz = now.dot(b.vel) + LAND_E * hit;
+                } else {
+                    (b.air, b.vz) = (false, 0.0);
+                }
+                events.push(Event::Landed { ball: i, speed: hit });
+            }
+        }
+    }
+
+    /// Una bola que cae encima de otra puede quedar encimada: choca y se separan.
+    fn unstick(&mut self, events: &mut Vec<Event>) {
+        for i in 0..self.balls.len() {
+            for j in i + 1..self.balls.len() {
+                if !self.balls[i].on_table || !self.balls[j].on_table {
+                    continue;
+                }
+                let dz = self.lift(i, j);
+                let reach = (4.0 * R * R - dz * dz).max(0.0).sqrt();
+                let d = self.balls[j].pos - self.balls[i].pos;
+                let over = reach - d.length();
+                if over > 1e-5 {
+                    let n = d.normalize_or(DVec2::X);
+                    self.resolve(Hit::Balls(i, j, dz), events);
+                    self.balls[i].pos -= n * over * 0.5;
+                    self.balls[j].pos += n * over * 0.5;
+                }
+            }
+        }
+    }
+
+    /// Altura dibujada de `j` respecto a `i`. Entre bolas apoyadas se toma como cero.
+    fn lift(&self, i: usize, j: usize) -> f64 {
+        if self.balls[i].air || self.balls[j].air {
+            (self.height(j) - self.height(i)) * TALL
+        } else {
+            0.0
+        }
+    }
+
     fn advance(&mut self, t: f64, events: &mut Vec<Event>) {
         for (i, b) in self.balls.iter_mut().enumerate() {
             if !b.on_table || b.vel == DVec2::ZERO {
@@ -406,6 +561,12 @@ impl World {
             b.pos += b.vel * t;
             let seg = b.pos - from;
             let l2 = seg.length_squared();
+            // Volando pasa sobre la tronera, salvo que ya vaya saliendo de la mesa.
+            let size = self.table.size;
+            let inside = b.pos.cmpgt(DVec2::ZERO).all() && b.pos.cmplt(size).all();
+            if b.air && b.z > 0.02 && inside {
+                continue;
+            }
             for (k, p) in self.table.pockets.iter().enumerate() {
                 let u = if l2 > 0.0 { ((p.c - from).dot(seg) / l2).clamp(0.0, 1.0) } else { 0.0 };
                 if (from + seg * u).distance_squared(p.c) < p.r * p.r {
@@ -419,7 +580,7 @@ impl World {
         }
     }
 
-    fn fixed_hit(&self, p: DVec2, v: DVec2, posts: &[(Circle, DVec2)]) -> Option<(f64, DVec2, DVec2)> {
+    fn fixed_hit(&self, p: DVec2, v: DVec2, z: f64, posts: &[Obstacle]) -> Option<(f64, DVec2, DVec2)> {
         let mut best: Option<(f64, DVec2, DVec2)> = None;
         let mut add = |t: f64, n: DVec2, by: DVec2| {
             if best.is_none_or(|b| t < b.0) {
@@ -431,6 +592,9 @@ impl World {
             let mut n = ab.perp().normalize();
             let mut dist = (p - w.a).dot(n);
             if dist < 0.0 {
+                if w.face {
+                    continue;
+                }
                 n = -n;
                 dist = -dist;
             }
@@ -438,17 +602,22 @@ impl World {
             if vn < 0.0 {
                 let t = ((dist - R) / -vn).max(0.0);
                 let u = (p + v * t - w.a).dot(ab) / ab.length_squared();
-                if (0.0..=1.0).contains(&u) {
+                let top = w.top[0] + (w.top[1] - w.top[0]) * u.clamp(0.0, 1.0);
+                if (0.0..=1.0).contains(&u) && z + STEP < top {
                     add(t, n, DVec2::ZERO);
                 }
             }
-            for e in [w.a, w.b] {
-                if let Some(t) = toi(p - e, v, R) {
+            for (e, top) in [(w.a, w.top[0]), (w.b, w.top[1])] {
+                if z + STEP < top
+                    && let Some(t) = toi(p - e, v, R) {
                     add(t, (p + v * t - e).normalize(), DVec2::ZERO);
                 }
             }
         }
-        for (c, u) in posts {
+        for (c, u, top) in posts {
+            if z >= *top {
+                continue;
+            }
             let rel = v - *u;
             if let Some(t) = toi(p - c.c, rel, R + c.r) {
                 add(t, (p + rel * t - c.c).normalize(), *u);
@@ -457,7 +626,7 @@ impl World {
         best
     }
 
-    fn next_hit(&self, max: f64, posts: &[(Circle, DVec2)]) -> Option<(f64, Hit)> {
+    fn next_hit(&self, max: f64, posts: &[Obstacle]) -> Option<(f64, Hit)> {
         let mut best: Option<(f64, Hit)> = None;
         let mut add = |t: f64, h: Hit| {
             if t <= max && best.is_none_or(|b| t < b.0) {
@@ -465,12 +634,15 @@ impl World {
             }
         };
         for (i, a) in self.balls.iter().enumerate().filter(|(_, b)| b.on_table) {
-            if let Some((t, n, by)) = self.fixed_hit(a.pos, a.vel, posts) {
+            if let Some((t, n, by)) = self.fixed_hit(a.pos, a.vel, self.height(i), posts) {
                 add(t, Hit::Fixed(i, n, by));
             }
             for (j, b) in self.balls.iter().enumerate().skip(i + 1).filter(|(_, b)| b.on_table) {
-                if let Some(t) = toi(b.pos - a.pos, b.vel - a.vel, 2.0 * R) {
-                    add(t, Hit::Balls(i, j));
+                let dz = self.lift(i, j);
+                if dz.abs() < 2.0 * R
+                    && let Some(t) = toi(b.pos - a.pos, b.vel - a.vel, (4.0 * R * R - dz * dz).sqrt())
+                {
+                    add(t, Hit::Balls(i, j, dz));
                 }
             }
         }
@@ -479,18 +651,27 @@ impl World {
 
     fn resolve(&mut self, hit: Hit, events: &mut Vec<Event>) {
         match hit {
-            Hit::Balls(i, j) => {
+            Hit::Balls(i, j, dz) => {
                 let (mut a, mut b) = (self.balls[i], self.balls[j]);
-                let n = (b.pos - a.pos).normalize();
+                let n = (b.pos - a.pos).normalize_or(DVec2::X);
+                // Parte horizontal y vertical de la línea entre centros.
+                let up = (dz / (2.0 * R)).clamp(-1.0, 1.0);
+                let flat = (1.0 - up * up).sqrt();
                 let t = n.perp();
                 let rel = a.vel - b.vel;
-                let vn = rel.dot(n).max(0.0);
+                let vn = (rel.dot(n) * flat + (a.vz - b.vz) * TALL * up).max(0.0);
                 let e = if vn < 0.02 { 0.0 } else { BALL_E };
                 let jn = 0.5 * (1.0 + e) * vn;
                 let s = rel.dot(t) + R * (a.spin.z + b.spin.z);
                 let jt = (-s / 7.0).clamp(-BALL_MU * jn, BALL_MU * jn);
-                a.vel += t * jt - n * jn;
-                b.vel += n * jn - t * jt;
+                a.vel += t * jt - n * jn * flat;
+                b.vel += n * jn * flat - t * jt;
+                if a.air {
+                    a.vz -= jn * up / TALL;
+                }
+                if b.air {
+                    b.vz += jn * up / TALL;
+                }
                 a.spin.z += 2.5 / R * jt;
                 b.spin.z += 2.5 / R * jt;
                 self.balls[i] = a;
@@ -525,11 +706,11 @@ impl World {
     pub fn ray(&self, i: usize, dir: DVec2) -> (f64, Option<usize>) {
         let p = self.balls[i].pos;
         let d = dir.normalize_or_zero();
-        let mut posts: Vec<_> = self.table.posts.iter().map(|c| (*c, DVec2::ZERO)).collect();
+        let mut posts: Vec<_> = self.table.posts.iter().map(|c| (*c, DVec2::ZERO, POST_TOP)).collect();
         for m in &self.table.movers {
-            posts.push((Circle { c: m.at(self.time), r: m.r }, DVec2::ZERO));
+            posts.push((Circle { c: m.at(self.time), r: m.r }, DVec2::ZERO, MOVER_TOP));
         }
-        let mut best = (self.fixed_hit(p, d, &posts).map_or(9.0, |h| h.0), None);
+        let mut best = (self.fixed_hit(p, d, self.height(i), &posts).map_or(9.0, |h| h.0), None);
         for (j, b) in self.balls.iter().enumerate() {
             if j != i
                 && b.on_table
@@ -751,7 +932,7 @@ mod tests {
         w.shoot(0, DVec2::X, 2.0, 0.0, 0.0);
         let mut ev = vec![];
         for q in &p.path {
-            assert!(w.balls[0].pos.distance(*q) < 1e-9);
+            assert!(w.balls[0].pos.distance(q.truncate()) < 1e-9);
             w.step(&mut ev);
         }
 
@@ -765,6 +946,51 @@ mod tests {
         }
         assert!(!p.cut && w.balls[1].vel.normalize().dot(dir) > 0.9999);
         assert!((p.hit.unwrap().at.x - (1.2 - 3f64.sqrt() * R)).abs() < 0.004);
+    }
+
+    /// Rampa que termina en x = 0 y tira hacia +x.
+    fn jump(speed: f64, change: impl Fn(&mut World)) -> (World, Vec<Event>) {
+        let mut w = open(&[dvec2(-0.6, 0.0)]);
+        w.table.size = dvec2(9.0, 9.0);
+        w.table.add_ramp(dvec2(-0.22, 0.0), DVec2::ZERO, 0.1, 0.035);
+        change(&mut w);
+        w.shoot(0, DVec2::X, speed, 0.0, 0.4);
+        let ev = run(&mut w);
+        (w, ev)
+    }
+
+    #[test]
+    fn el_salto_libra_el_hueco_solo_con_fuerza() {
+        let pit = |w: &mut World| w.table.pits.push([dvec2(0.04, -0.5), dvec2(0.22, 0.5)]);
+        let (w, ev) = jump(3.0, pit);
+        assert!(w.balls[0].on_table && w.balls[0].pos.x > 0.3, "{ev:?}");
+        let (w, ev) = jump(1.4, pit);
+        assert!(!w.balls[0].on_table && ev.contains(&Event::Fell { ball: 0 }), "{ev:?}");
+    }
+
+    #[test]
+    fn el_salto_libra_la_cerca_y_a_otra_bola() {
+        let fence = |w: &mut World| {
+            let (a, b) = (dvec2(0.12, -1.0), dvec2(0.12, 1.0));
+            w.table.walls.push(Wall { a, b, top: [WALL_TOP; 2], face: false });
+        };
+        assert!(jump(3.0, fence).0.balls[0].pos.x > 0.3);
+        assert!(jump(1.4, fence).0.balls[0].pos.x < 0.12);
+        let ball = |w: &mut World| w.balls.push(Ball::at(dvec2(0.13, 0.0)));
+        assert!(!jump(4.5, ball).1.iter().any(|e| matches!(e, Event::Balls { .. })));
+        assert!(jump(1.4, ball).1.iter().any(|e| matches!(e, Event::Balls { .. })));
+    }
+
+    #[test]
+    fn los_costados_de_la_rampa_chocan() {
+        for (from, dir) in [(dvec2(-0.05, 0.4), DVec2::NEG_Y), (dvec2(0.4, 0.0), DVec2::NEG_X)] {
+            let mut w = open(&[from]);
+            w.table.add_ramp(dvec2(-0.22, 0.0), DVec2::ZERO, 0.1, 0.035);
+            w.shoot(0, dir, 2.0, 0.0, 0.0);
+            let ev = run(&mut w);
+            assert!(ev.iter().any(|e| matches!(e, Event::Cushion { .. })), "{from}");
+            assert_eq!(w.table.ground(w.balls[0].pos).0, 0.0);
+        }
     }
 
     #[test]

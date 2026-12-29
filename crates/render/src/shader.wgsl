@@ -8,10 +8,11 @@ struct Globals {
     light_proj: mat4x4f,
     eye: vec4f,
     light: vec4f,
-    info: vec4f, // tiempo, troneras, parches, 0
+    info: vec4f, // tiempo, troneras, parches, huecos
     table: vec4f, // ancho, alto
     pockets: array<vec4f, 8>,
     patches: array<Patch, 8>,
+    pits: array<vec4f, 4>,
 };
 @group(0) @binding(0) var<uniform> g: Globals;
 @group(1) @binding(0) var shadow_map: texture_depth_2d;
@@ -44,7 +45,9 @@ struct Out {
     var o: Out;
     o.clip = g.view_proj * w;
     o.world = w.xyz;
-    o.nor = (m * vec4f(v.nor, 0.0)).xyz;
+    // Con escalas distintas por eje, la normal necesita la matriz de cofactores.
+    let k = mat3x3f(cross(m[1].xyz, m[2].xyz), cross(m[2].xyz, m[0].xyz), cross(m[0].xyz, m[1].xyz));
+    o.nor = normalize(k * v.nor);
     o.local = v.pos;
     o.color = v.color;
     o.info = v.info;
@@ -162,6 +165,12 @@ fn cloth(p: vec2f) -> Mat {
             if (distance(p, g.pockets[i].xy) < g.pockets[i].z && o.world.y > -0.095) { discard; }
         }
     }
+    if (kind == 1) {
+        for (var i = 0; i < i32(g.info.w); i++) {
+            let q = g.pits[i];
+            if (p.x > q.x && p.y > q.y && p.x < q.z && p.y < q.w) { discard; }
+        }
+    }
     if (kind == 3) { return o.color; }
     if (kind == 6) { return vec4f(o.color.rgb * (0.62 + 0.38 * lit), 1.0); }
     if (kind == 5) {
@@ -196,6 +205,11 @@ fn cloth(p: vec2f) -> Mat {
         let q = max(max(-p.x, p.x - g.table.x), max(-p.y, p.y - g.table.y));
         let red = step(0.5, fract(s / 0.18)) * step(0.052, q);
         c = mix(vec3f(1.0, 0.94, 0.85), vec3f(0.70, 0.045, 0.014), red);
+    } else if (kind == 7) { // rampa con flechas hacia el corte
+        let u = o.local.x * o.info.y * 3.0 - abs(o.local.z) * 1.2 - g.info.x * 0.9;
+        let top = step(0.2, abs(normalize(o.nor).y));
+        let arrow = smoothstep(0.5, 0.56, fract(u)) * smoothstep(1.0, 0.94, fract(u)) * step(abs(o.local.z), 0.4);
+        c = mix(c * 0.45, mix(c, vec3f(1.0, 0.94, 0.85), arrow * 0.85), top);
     } else if (kind == 2) { // bola
         let d = normalize(o.local);
         let num = o.info.y;

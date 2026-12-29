@@ -22,10 +22,12 @@ pub enum Mesh {
     Tube,
     /// Aro plano de radio 1.
     Ring,
+    /// Cuña: sube de y = 0 en x = 0 a y = 1 en x = 1; z de -0.5 a 0.5.
+    Wedge,
     /// El terreno cargado con `set_terrain`.
     Terrain,
 }
-const MESHES: usize = 5;
+const MESHES: usize = 6;
 
 #[derive(Clone, Copy)]
 pub enum Material {
@@ -38,6 +40,8 @@ pub enum Material {
     Frame(bool),
     Hole,
     Ground,
+    /// Rampa con flechas; el dato es largo entre ancho.
+    Ramp(f32),
 }
 
 #[repr(C)]
@@ -68,6 +72,7 @@ struct Globals {
     table: Vec4,
     pockets: [Vec4; 8],
     patches: [Patch; MAX_PATCHES],
+    pits: [Vec4; 4],
 }
 
 /// Todo lo que se dibuja en un cuadro.
@@ -81,6 +86,8 @@ pub struct Frame {
     /// x, y, radio.
     pub pockets: Vec<[f32; 3]>,
     pub patches: Vec<Patch>,
+    /// Huecos: esquina mínima x, y y máxima x, y.
+    pub pits: Vec<[f32; 4]>,
     items: Vec<(Mesh, bool, Instance)>,
 }
 
@@ -95,6 +102,7 @@ impl Frame {
             table: [1.0, 1.0],
             pockets: vec![],
             patches: vec![],
+            pits: vec![],
             items: vec![],
         }
     }
@@ -108,8 +116,9 @@ impl Frame {
             Material::Frame(long) => (4, long as u8 as f32, 0.25),
             Material::Hole => (5, 0.0, 0.0),
             Material::Ground => (6, 0.0, 0.0),
+            Material::Ramp(shape) => (7, shape, 0.2),
         };
-        let casts = matches!(id, 0 | 2 | 4);
+        let casts = matches!(id, 0 | 2 | 4 | 7);
         let info = Vec4::new(id as f32, data, gloss, 0.0);
         self.items.push((mesh, casts, Instance { model, color, info }));
     }
@@ -394,12 +403,16 @@ impl Renderer {
                 frame.time,
                 frame.pockets.len().min(8) as f32,
                 frame.patches.len().min(MAX_PATCHES) as f32,
-                0.0,
+                frame.pits.len().min(4) as f32,
             ),
             table: Vec4::new(frame.table[0], frame.table[1], 0.0, 0.0),
             pockets: [Vec4::ZERO; 8],
             patches: [Patch::default(); MAX_PATCHES],
+            pits: [Vec4::ZERO; 4],
         };
+        for (d, p) in globals.pits.iter_mut().zip(&frame.pits) {
+            *d = Vec4::from_array(*p);
+        }
         for (d, p) in globals.pockets.iter_mut().zip(&frame.pockets) {
             *d = Vec4::new(p[0], p[1], p[2], 0.0);
         }
@@ -560,6 +573,20 @@ fn meshes() -> (Vec<Vertex>, [std::ops::Range<u32>; MESHES]) {
                                 v.push([q.to_array(), n.to_array()]);
                             }
                         }
+                    }
+                }
+            }
+            5 => {
+                let p = |x: f32, y: f32, z: f32| vec3(x, y, z * 0.5);
+                let mut face = |q: [Vec3; 4]| {
+                    let n = (q[1] - q[0]).cross(q[2] - q[0]).normalize();
+                    quad(&mut v, q.map(|k| (k, n)));
+                };
+                face([p(0.0, 0.0, -1.0), p(0.0, 0.0, 1.0), p(1.0, 1.0, 1.0), p(1.0, 1.0, -1.0)]);
+                face([p(1.0, 1.0, -1.0), p(1.0, 1.0, 1.0), p(1.0, 0.0, 1.0), p(1.0, 0.0, -1.0)]);
+                for z in [-1.0, 1.0] {
+                    for q in [p(0.0, 0.0, z), p(1.0, 0.0, z), p(1.0, 1.0, z)] {
+                        v.push([q.to_array(), [0.0, 0.0, z]]);
                     }
                 }
             }

@@ -1,5 +1,5 @@
 use glam::{DVec2, dvec2};
-use physics::{CLOTH, Circle, Mover, Path, Relief, Shape, Surface, Table, Wall, Zone};
+use physics::{CLOTH, Circle, Mover, Path, Relief, Shape, Surface, Table, WALL_TOP, Wall, Zone};
 use std::f64::consts::TAU;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -57,7 +57,7 @@ pub struct Level {
     pub build: fn() -> Built,
 }
 
-pub const LEVELS: [Level; 10] = [
+pub const LEVELS: [Level; 13] = [
     Level { name: "Paño limpio", hint: "Un dedo: tira hacia atrás y suelta. Dos dedos: cámara", par: 4, build: clean },
     Level { name: "La trampa", hint: "La arena frena la bola: pégale más fuerte", par: 5, build: sand },
     Level { name: "La pista", hint: "El hielo acelera la bola: pégale suave", par: 5, build: ice },
@@ -67,6 +67,9 @@ pub const LEVELS: [Level; 10] = [
     Level { name: "La loma", hint: "La loma desvía: pásala con fuerza o rodéala", par: 6, build: hill },
     Level { name: "Los hoyos", hint: "Los hoyos atrapan la bola si va despacio", par: 6, build: hollows },
     Level { name: "La meseta", hint: "Sube la rampa sin pasarte del otro lado", par: 6, build: mesa },
+    Level { name: "El salto", hint: "Sube la rampa con fuerza y salta el hueco", par: 7, build: leap },
+    Level { name: "La cerca", hint: "Sáltala o busca el paso de la derecha", par: 6, build: fence },
+    Level { name: "El barranco", hint: "Salta por el centro o rodéalo con cuidado", par: 7, build: gorge },
     Level { name: "El molino", hint: "Solo chocan las puntas del molino", par: 7, build: mill },
 ];
 
@@ -82,6 +85,8 @@ fn table() -> Table {
         walls.push(wall(x, c, x, m - s));
         walls.push(wall(x, m + s, x, H - c));
     }
+    // La banda del borde no se puede saltar.
+    walls.iter_mut().for_each(|w| w.top = [9.0; 2]);
     let mut pockets = vec![];
     for (x, out) in [(0.0, -0.03), (W, W + 0.03)] {
         for y in [0.0, H] {
@@ -92,8 +97,9 @@ fn table() -> Table {
     Table { size: dvec2(W, H), walls, pockets, ..Default::default() }
 }
 
+/// Pared interior: una bola en el aire puede pasarla.
 fn wall(ax: f64, ay: f64, bx: f64, by: f64) -> Wall {
-    Wall { a: dvec2(ax, ay), b: dvec2(bx, by) }
+    Wall { a: dvec2(ax, ay), b: dvec2(bx, by), top: [WALL_TOP; 2], face: false }
 }
 fn post(x: f64, y: f64, r: f64) -> Circle {
     Circle { c: dvec2(x, y), r }
@@ -215,6 +221,33 @@ fn mesa() -> Built {
     t.posts.push(post(0.5, 0.71, 0.03));
     let zones = [(Kind::Ice, 1, rect(0.4, 1.1, 0.6, 1.3), DVec2::ZERO)];
     finish(t, &zones, &[(0.5, 1.5), (0.42, 0.62), (0.88, 0.32), (0.3, 0.2)])
+}
+
+fn leap() -> Built {
+    let mut t = table();
+    t.pits.push([dvec2(0.0, 0.6), dvec2(W, 0.75)]);
+    t.add_ramp(dvec2(0.5, 1.02), dvec2(0.5, 0.79), 0.17, 0.036);
+    finish(t, &[], &[(0.5, 1.5), (0.16, 1.2), (0.25, 0.25), (0.75, 0.25)])
+}
+
+fn fence() -> Built {
+    let mut t = table();
+    t.walls.push(wall(0.0, 0.7, 0.77, 0.7));
+    t.add_ramp(dvec2(0.35, 1.06), dvec2(0.35, 0.83), 0.12, 0.036);
+    let zones = [(Kind::Sand, 3, ellipse(0.87, 0.72, 0.1, 0.1), DVec2::ZERO)];
+    finish(t, &zones, &[(0.5, 1.5), (0.3, 0.3), (0.7, 0.45), (0.5, 0.2)])
+}
+
+fn gorge() -> Built {
+    let mut t = table();
+    t.pits.push([dvec2(0.3, 0.6), dvec2(0.7, 0.82)]);
+    t.add_ramp(dvec2(0.5, 1.12), dvec2(0.5, 0.87), 0.12, 0.036);
+    let zones = [
+        (Kind::Oil, 1, ellipse(0.15, 0.66, 0.1, 0.1), DVec2::X),
+        (Kind::Ice, 1, ellipse(0.85, 0.66, 0.1, 0.12), DVec2::ZERO),
+        (Kind::Wind, 2, rect(0.0, 0.1, W, 0.4), DVec2::X),
+    ];
+    finish(t, &zones, &[(0.5, 1.5), (0.5, 0.32), (0.16, 0.42), (0.8, 0.25)])
 }
 
 fn mill() -> Built {

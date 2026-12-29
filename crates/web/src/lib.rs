@@ -19,9 +19,9 @@ impl App {
         App { game: Game::new(level), acc: 0.0 }
     }
 
-    /// Avanza `secs` y devuelve [choque de bolas, banda, metidas, blanca, fuera de orden].
+    /// Avanza `secs` y devuelve [choque de bolas, banda, metidas, blanca, fuera de orden, hueco, aterrizaje].
     pub fn advance(&mut self, secs: f64) -> Vec<f64> {
-        let mut out = vec![0.0; 5];
+        let mut out = vec![0.0; 7];
         self.acc += secs.min(0.1);
         while self.acc >= DT {
             self.acc -= DT;
@@ -31,6 +31,8 @@ impl App {
             out[2] += r.potted as f64;
             out[3] += r.scratch as u8 as f64;
             out[4] += r.wrong as u8 as f64;
+            out[5] += r.fell as u8 as f64;
+            out[6] = f64::max(out[6], r.landed);
         }
         out
     }
@@ -114,6 +116,8 @@ impl App {
                 Path::Slide { a, b, .. } => format!("[{},{},{},{},{}]", m.r, a.x, a.y, b.x, b.y),
             })
             .collect();
+        let pits: Vec<_> =
+            t.pits.iter().map(|q| format!("[{},{},{},{}]", q[0].x, q[0].y, q[1].x, q[1].y)).collect();
         let reliefs: Vec<_> = t
             .reliefs
             .iter()
@@ -122,11 +126,17 @@ impl App {
                 Relief::Mesa { min, max, ramp, h } => {
                     format!("[{ramp},{},{},{},{},{h}]", min.x, min.y, max.x, max.y)
                 }
+                Relief::Ramp { a, b, half, h } => {
+                    let (lo, hi) = (a.min(*b), a.max(*b));
+                    let side = (*b - *a).normalize().perp().abs() * *half;
+                    let (lo, hi) = (lo - side, hi + side);
+                    format!("[0.001,{},{},{},{},{h}]", lo.x, lo.y, hi.x, hi.y)
+                }
             })
             .collect();
         format!(
-            r#"{{"name":"{}","hint":"{}","movers":[{}],"reliefs":[{}],"par":{},"count":{},"w":{},"h":{},"walls":[{}],"posts":[{}],"pockets":[{}],"zones":[{zones}]}}"#,
-            l.name, l.hint, movers.join(","), reliefs.join(","), l.par, LEVELS.len(), t.size.x, t.size.y, walls.join(","), circles(&t.posts), circles(&t.pockets)
+            r#"{{"name":"{}","hint":"{}","movers":[{}],"reliefs":[{}],"pits":[{}],"par":{},"count":{},"w":{},"h":{},"walls":[{}],"posts":[{}],"pockets":[{}],"zones":[{zones}]}}"#,
+            l.name, l.hint, movers.join(","), reliefs.join(","), pits.join(","), l.par, LEVELS.len(), t.size.x, t.size.y, walls.join(","), circles(&t.posts), circles(&t.pockets)
         )
     }
 }

@@ -37,6 +37,8 @@ pub struct Report {
     pub potted: u32,
     pub scratch: bool,
     pub wrong: bool,
+    pub fell: bool,
+    pub landed: f64,
 }
 
 impl Game {
@@ -101,6 +103,12 @@ impl Game {
             match e {
                 Event::Balls { speed, .. } => r.ball_hit = r.ball_hit.max(speed),
                 Event::Cushion { speed, .. } => r.cushion_hit = r.cushion_hit.max(speed),
+                Event::Landed { speed, .. } => r.landed = r.landed.max(speed),
+                Event::Fell { ball } => {
+                    r.fell = true;
+                    self.penalties += 1;
+                    self.returns.push(ball);
+                }
                 Event::Pocketed { ball, .. } => {
                     r.potted += 1;
                     if ball == 0 {
@@ -136,6 +144,7 @@ impl Game {
                 && self.world.balls.iter().all(|b| !b.on_table || b.pos.distance(q) > 2.05 * R)
                 // En una pendiente no se quedaría quieta.
                 && t.ground(q).1.length() < 0.02
+                && !t.in_pit(q)
                 && !t.movers.iter().any(|m| m.sweeps(q))
                 && t.posts.iter().all(|c| c.c.distance(q) > c.r + 1.05 * R)
                 && t.pockets.iter().all(|c| c.c.distance(q) > c.r + R)
@@ -210,7 +219,7 @@ mod tests {
         for (l, level) in LEVELS.iter().enumerate() {
             let t = (level.build)().table;
             let flat = |p: DVec2| assert_eq!(t.ground(p).0, 0.0, "nivel {} en {p}", l + 1);
-            for w in &t.walls {
+            for w in t.walls.iter().filter(|w| !w.face) {
                 (0..=20).for_each(|k| flat(w.a.lerp(w.b, k as f64 / 20.0)));
             }
             t.pockets.iter().for_each(|p| (0..12).for_each(|k| flat(p.c + DVec2::from_angle(k as f64 * 0.53) * p.r)));

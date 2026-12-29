@@ -1,6 +1,22 @@
 //! Busca soluciones para confirmar que cada nivel se puede terminar.
 use game::{Game, LEVELS};
 use glam::DVec2;
+use physics::Relief;
+
+/// Distancia a lo que sigue. Si hay un hueco en medio, lo que cuenta es quedar
+/// en posición de tomar una rampa.
+fn far(g: &Game) -> f64 {
+    let Some(t) = g.target() else { return 0.0 };
+    let (cue, ball, table) = (g.world.balls[0].pos, g.world.balls[t].pos, &g.world.table);
+    if !(0..50).any(|k| table.in_pit(cue.lerp(ball, k as f64 / 50.0))) {
+        return cue.distance(ball);
+    }
+    let runs = table.reliefs.iter().filter_map(|r| match r {
+        Relief::Ramp { a, b, .. } => Some(cue.distance(*a - (*b - *a).normalize() * 0.3)),
+        _ => None,
+    });
+    3.0 + runs.fold(3.0, f64::min)
+}
 
 fn main() {
     for l in 0..LEVELS.len() {
@@ -22,8 +38,7 @@ fn main() {
                 let done = s.target() != Some(t);
                 pots += (done && clean) as u32;
                 let left = s.target().map_or(0, |x| 10 - x);
-                let next = s.target().map_or(0.0, |x| s.world.balls[x].pos.distance(s.world.balls[0].pos));
-                let v = left as f64 + next * 0.1 + (!clean as u8) as f64 * 5.0;
+                let v = left as f64 + far(&s) * 0.1 + (!clean as u8) as f64 * 5.0;
                 if best.as_ref().is_none_or(|b| v < b.0) {
                     best = Some((v, s));
                 }

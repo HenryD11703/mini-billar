@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><title>Mini Billar</title>
-<meta name="claude:search" content="Mini Billar, prototipo jugable que mezcla billar y minigolf. Se arrastra hacia atrás para tirar la blanca y meter las bolas en orden con pocos tiros, en diez mesas con lomas, hoyos, arena, hielo, aceite, agua, viento y postes que se mueven. Vista 3D con luces y sombras, y otra 2D desde arriba.">
+<meta name="claude:search" content="Mini Billar, prototipo jugable que mezcla billar y minigolf. Se arrastra hacia atrás para tirar la blanca y meter las bolas en orden con pocos tiros, en trece mesas con saltos, huecos, lomas, hoyos, arena, hielo, aceite, agua, viento y postes que se mueven. Vista 3D con luces y sombras, y otra 2D desde arriba.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
 <style>
@@ -23,9 +23,9 @@ main{position:relative;flex:1;min-height:0;width:100%;display:grid;place-items:c
 #win{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center}
 #win>div{background:var(--white);border-radius:20px;padding:22px 26px;display:grid;gap:12px;justify-items:center}
 [hidden]{display:none!important}
-#spin{touch-action:none;width:60px;height:60px;flex:none;cursor:pointer}
-.lv span{flex:none;font-size:20px}.lv{display:flex;gap:6px;flex:none;align-items:center}.lv button{width:44px;padding:0;background:#0000;color:var(--ink);border:2px solid var(--ink)}
-label{font-size:13px;line-height:1.2}
+#spin{touch-action:none;width:54px;height:54px;flex:none;cursor:pointer}
+.lv span{flex:none;font-size:17px}.lv{display:flex;gap:6px;flex:none;align-items:center}.lv button{width:40px;padding:0;background:#0000;color:var(--ink);border:2px solid var(--ink)}
+label{flex:none;font-size:13px;line-height:1.2}
 </style></head><body>
 <header><h1 id="name">Mini Billar</h1><div class="stats"><div class="stat"><div class="big" id="tg">1</div>sigue</div><div class="stat"><div class="big" id="sc">0</div>tiros</div><div class="stat"><div class="big" id="par">4</div>par</div></div></header>
 <main><canvas id="t" tabindex="0" aria-label="Mesa de billar. Arrastra hacia atrás y suelta para tirar."></canvas>
@@ -33,7 +33,7 @@ label{font-size:13px;line-height:1.2}
 <div id="pw" hidden><i></i></div>
 <div id="msg" role="status">Arrastra hacia atrás y suelta para tirar</div>
 <div id="win" hidden><div><div class="big" id="wt" style="font-size:32px"></div><div id="wd"></div><button id="next"></button></div></div></main>
-<footer><div style="display:flex;align-items:center;gap:10px"><canvas id="spin" width="120" height="120" aria-label="Efecto: toca dónde pegarle a la blanca; doble toque para centrar"></canvas><label>Efecto</label></div><button id="vw" aria-label="Cambiar cámara" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h12v10H3zM15 11l6-3.5v9L15 13z"/></svg></button>
+<footer><div style="display:flex;align-items:center;gap:6px;flex:none"><canvas id="spin" width="120" height="120" aria-label="Efecto: toca dónde pegarle a la blanca; doble toque para centrar"></canvas><label>Efecto</label></div><button id="vw" aria-label="Cambiar cámara" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h12v10H3zM15 11l6-3.5v9L15 13z"/></svg></button>
 <div class="lv"><button id="pv" aria-label="Nivel anterior">‹</button><span class="big" id="lv"></span><button id="nx" aria-label="Nivel siguiente">›</button></div><button id="re" aria-label="Reiniciar nivel" style="font-size:22px">↺</button></footer>
 <script src="mini_billar.js"></script>
 <script>{
@@ -80,7 +80,7 @@ function draw(){const m=.075*S,W=L.w*S,H=L.h*S;g.clearRect(0,0,W+2*m,H+2*m);
   g.save();g.clip();g.fillStyle='#d9381e';const st=S*.09;for(let y=0;y<H+2*m;y+=st*2)g.fillRect(0,y,W+2*m,st);g.restore();
   g.fillStyle='#fffaf0';g.beginPath();g.roundRect(m*.45,m*.45,W+m*1.1,H+m*1.1,m*.6);g.fill();
   g.fillStyle='#1b7488';g.fillRect(ox,oy,W,H);
-  L.reliefs.forEach(relief);gusts=app.gusts();L.zones.forEach(zone);
+  L.reliefs.forEach(relief);for(const[a,b,c,d]of L.pits){g.fillStyle='#05080c';g.fillRect(X(a),Y(b),(c-a)*S,(d-b)*S)}gusts=app.gusts();L.zones.forEach(zone);
   for(const p of L.pockets)disc(X(p[0]),Y(p[1]),p[2]*S,'#10181c');
   g.lineCap='round';g.strokeStyle='#0f4552';g.lineWidth=5;for(const w of L.walls){g.beginPath();g.moveTo(X(w[0]),Y(w[1]));g.lineTo(X(w[2]),Y(w[3]));g.stroke()}
   for(const p of L.posts){disc(X(p[0])+2,Y(p[1])+4,p[2]*S,'#0004');disc(X(p[0]),Y(p[1]),p[2]*S,'#17323b');disc(X(p[0]),Y(p[1]),p[2]*S*.5,'#ffcb47')}
@@ -99,7 +99,7 @@ function draw(){const m=.075*S,W=L.w*S,H=L.h*S;g.clearRect(0,0,W+2*m,H+2*m);
   for(let i=b.length/3-1;i>=0;i--)if(b[i*3+2])ball(i,X(b[i*3]),Y(b[i*3+1]),r);}
 
 function drawSpin(){sg.clearRect(0,0,120,120);sg.fillStyle='#fffaf0';sg.beginPath();sg.arc(60,60,56,0,7);sg.fill();sg.strokeStyle='#17323b';sg.lineWidth=4;sg.stroke();sg.lineWidth=1.5;sg.beginPath();sg.moveTo(60,14);sg.lineTo(60,106);sg.moveTo(14,60);sg.lineTo(106,60);sg.stroke();sg.fillStyle='#d9381e';sg.beginPath();sg.arc(60+spin[0]*42,60-spin[1]*42,11,0,7);sg.fill()}
-const setSpin=e=>{const q=sp.getBoundingClientRect();let x=(e.clientX-q.left-30)/21,y=-(e.clientY-q.top-30)/21,n=Math.hypot(x,y);if(n>1){x/=n;y/=n}spin=n<.15?[0,0]:[x,y];drawSpin()};
+const setSpin=e=>{const q=sp.getBoundingClientRect();let x=(e.clientX-q.left-27)/19,y=-(e.clientY-q.top-27)/19,n=Math.hypot(x,y);if(n>1){x/=n;y/=n}spin=n<.15?[0,0]:[x,y];drawSpin()};
 sp.onpointerdown=e=>{sp.setPointerCapture(e.pointerId);setSpin(e)};sp.onpointermove=e=>{if(e.buttons)setSpin(e)};sp.ondblclick=()=>{spin=[0,0];drawSpin()};
 
 let from=null;
@@ -128,12 +128,13 @@ $('re').onclick=()=>load(lv);
 $('next').onclick=()=>load((lv+1)%L.count);
 
 function frame(ms){const dt=Math.min(.1,(ms-last)/1000);last=ms;time+=dt;frameDt=dt;
-  const was=app.ready(),[bb,cu,pot,scr,wr]=app.advance(dt),b=app.balls();
+  const was=app.ready(),[bb,cu,pot,scr,wr,fe,la]=app.advance(dt),b=app.balls();
   if(bb)snd(1900,bb);if(cu)snd(170,cu*1.5,.09);
-  if(pot){snd(95,3,.25);for(let i=0;i<b.length/3;i++)if(prev[i*3+2]&&!b[i*3+2])fall.push({i,x:b[i*3],y:b[i*3+1],t:time})}
+  if(la>.2)snd(120,la*2,.08);if(fe)snd(60,3,.4);
+  if(pot||fe){if(pot)snd(95,3,.25);for(let i=0;i<b.length/3;i++)if(prev[i*3+2]&&!b[i*3+2])fall.push({i,x:b[i*3],y:b[i*3+1],t:time})}
   prev=b;
-  if(scr)say('Entró la blanca: +1 tiro');else if(wr)say('Fuera de orden: regresa y +1 tiro');
-  if(pot||(!was&&app.ready()))hud();
+  if(scr)say('Entró la blanca: +1 tiro');else if(fe)say('Cayó al hueco: regresa y +1 tiro');else if(wr)say('Fuera de orden: regresa y +1 tiro');
+  if(pot||fe||(!was&&app.ready()))hud();
   if(note&&time>note){$('msg').hidden=true;note=0}
   if(app.won()&&$('win').hidden){hud();const d=app.score()-L.par;$('wt').textContent=d<0?'¡Bajo par!':d?'¡Lo lograste!':'¡En el par!';$('wd').textContent=`${app.score()} tiros, par ${L.par}`;$('next').textContent=lv+1<L.count?'Siguiente nivel':'Volver al primero';$('win').hidden=false;$('msg').hidden=true}
   // Si el teléfono no llega a unos 35 cuadros por segundo, baja la resolución.
