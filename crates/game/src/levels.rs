@@ -6,7 +6,9 @@ use std::f64::consts::TAU;
 pub enum Kind {
     /// Frena.
     Sand,
-    /// Acelera y deja sin agarre.
+    /// Acelera.
+    Ice,
+    /// Curva el rumbo hacia un lado.
     Oil,
     /// Arrastra hacia donde corre.
     Water,
@@ -20,7 +22,9 @@ impl Kind {
         let by = |v: [f64; 3]| v[force.clamp(1, 3) - 1];
         match self {
             Kind::Sand => Surface { slide: 0.5, roll: by([0.12, 0.2, 0.32]), ..CLOTH },
-            Kind::Oil => Surface { slide: 0.012, roll: 0.006, boost: by([0.8, 1.4, 2.2]), ..CLOTH },
+            Kind::Ice => Surface { slide: 0.012, roll: 0.006, boost: by([0.8, 1.4, 2.2]), ..CLOTH },
+            // El lado lo da el signo de `dir.x`: positivo curva a la derecha de la bola.
+            Kind::Oil => Surface { slide: 0.03, curl: by([1.2, 2.0, 3.2]) * dir.x, ..CLOTH },
             Kind::Water => Surface {
                 slide: 0.12,
                 drag: by([1.8, 2.4, 3.0]),
@@ -53,10 +57,11 @@ pub struct Level {
     pub build: fn() -> Built,
 }
 
-pub const LEVELS: [Level; 6] = [
+pub const LEVELS: [Level; 7] = [
     Level { name: "Paño limpio", hint: "Arrastra hacia atrás y suelta para tirar", par: 4, build: clean },
     Level { name: "La trampa", hint: "La arena frena la bola: pégale más fuerte", par: 5, build: sand },
-    Level { name: "La pista", hint: "El aceite acelera la bola: pégale suave", par: 5, build: oil },
+    Level { name: "La pista", hint: "El hielo acelera la bola: pégale suave", par: 5, build: ice },
+    Level { name: "El derrame", hint: "El aceite curva la bola hacia donde gira", par: 5, build: oil },
     Level { name: "El río", hint: "El agua arrastra la bola hacia la tronera", par: 5, build: river },
     Level { name: "Ventarrón", hint: "Viento por ráfagas: espera la calma", par: 6, build: gale },
     Level { name: "El molino", hint: "Solo chocan las puntas del molino", par: 7, build: mill },
@@ -134,11 +139,23 @@ fn sand() -> Built {
 
 fn oil() -> Built {
     let mut t = table();
+    t.posts.push(post(0.5, 0.9, 0.035));
+    t.walls.push(wall(0.4, 0.4, 0.6, 0.4));
+    let zones = [
+        (Kind::Oil, 1, ellipse(0.24, 1.0, 0.19, 0.2), DVec2::X),
+        (Kind::Oil, 2, ellipse(0.76, 1.0, 0.19, 0.2), DVec2::NEG_X),
+        (Kind::Oil, 3, ellipse(0.5, 0.6, 0.17, 0.13), DVec2::X),
+    ];
+    finish(t, &zones, &[(0.5, 1.5), (0.25, 0.62), (0.77, 0.6), (0.5, 0.2)])
+}
+
+fn ice() -> Built {
+    let mut t = table();
     t.posts.extend([post(0.5, 0.62, 0.035), post(0.2, 0.95, 0.035), post(0.8, 0.95, 0.035)]);
     let zones = [
-        (Kind::Oil, 2, rect(0.36, 0.78, 0.64, 1.28), DVec2::ZERO),
-        (Kind::Oil, 1, ellipse(0.2, 0.36, 0.14, 0.2), DVec2::ZERO),
-        (Kind::Oil, 3, ellipse(0.8, 0.36, 0.14, 0.2), DVec2::ZERO),
+        (Kind::Ice, 2, rect(0.36, 0.78, 0.64, 1.28), DVec2::ZERO),
+        (Kind::Ice, 1, ellipse(0.2, 0.36, 0.14, 0.2), DVec2::ZERO),
+        (Kind::Ice, 3, ellipse(0.8, 0.36, 0.14, 0.2), DVec2::ZERO),
     ];
     finish(t, &zones, &[(0.5, 1.5), (0.2, 0.68), (0.8, 0.66), (0.5, 0.24)])
 }
@@ -171,7 +188,8 @@ fn mill() -> Built {
     t.walls.extend([wall(0.0, 0.66, 0.14, 0.66), wall(0.86, 0.66, W, 0.66)]);
     let zones = [
         (Kind::Water, 3, rect(0.0, 1.02, W, 1.22), DVec2::NEG_X),
-        (Kind::Oil, 2, ellipse(0.17, 0.3, 0.12, 0.15), DVec2::ZERO),
+        (Kind::Oil, 2, ellipse(0.17, 0.3, 0.12, 0.15), DVec2::X),
+        (Kind::Ice, 1, ellipse(0.84, 0.86, 0.12, 0.09), DVec2::ZERO),
         (Kind::Sand, 3, ellipse(0.5, 0.18, 0.13, 0.1), DVec2::ZERO),
         (Kind::Wind, 2, rect(0.7, 0.1, 0.98, 0.5), DVec2::Y),
     ];

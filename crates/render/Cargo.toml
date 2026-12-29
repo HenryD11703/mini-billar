@@ -1,0 +1,9 @@
+[package]
+name = "render"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+glam = { workspace = true, features = ["bytemuck"] }
+bytemuck = { version = "1", features = ["derive"] }
+wgpu = { version = "31.0.1", default-features = false, features = ["webgl", "wgsl", "std"] }

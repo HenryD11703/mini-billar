@@ -1,6 +1,6 @@
 //! Físicas de billar. Unidades SI: metros, segundos, radianes.
 //! El plano de la mesa es XY; Z apunta hacia arriba.
-use glam::{DVec2, DVec3, dvec2};
+use glam::{DQuat, DVec2, DVec3, dvec2};
 
 pub const R: f64 = 0.028575;
 pub const G: f64 = 9.81;
@@ -10,9 +10,9 @@ const BALL_MU: f64 = 0.06;
 const WALL_E: f64 = 0.8;
 const WALL_MU: f64 = 0.2;
 const REST: f64 = 0.004;
-/// El aceite no acelera más allá de esta velocidad (m/s).
+/// El hielo no acelera más allá de esta velocidad (m/s).
 const BOOST_CAP: f64 = 3.5;
-/// Velocidad total que el aceite le puede dar a una bola en un mismo tiro (m/s).
+/// Velocidad total que el hielo le puede dar a una bola en un mismo tiro (m/s).
 const BOOST_PER_SHOT: f64 = 1.6;
 /// Una bola que en este tiempo no avanza ni un milímetro queda quieta.
 const STILL_STEPS: u32 = 60;
@@ -33,6 +33,8 @@ pub struct Surface {
     pub gust: f64,
     /// Aceleración hacia donde ya va la bola (m/s²).
     pub boost: f64,
+    /// Cuánto gira el rumbo por metro recorrido (rad/m).
+    pub curl: f64,
 }
 
 impl Surface {
@@ -55,6 +57,7 @@ pub const CLOTH: Surface = Surface {
     push: DVec2::ZERO,
     gust: 0.0,
     boost: 0.0,
+    curl: 0.0,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -143,6 +146,8 @@ pub struct Ball {
     pub vel: DVec2,
     pub spin: DVec3,
     pub on_table: bool,
+    /// Orientación, solo para dibujarla rodando.
+    pub rot: DQuat,
     anchor: DVec2,
     still: u32,
     boosted: f64,
@@ -150,7 +155,7 @@ pub struct Ball {
 
 impl Ball {
     pub fn at(pos: DVec2) -> Self {
-        Ball { pos, vel: DVec2::ZERO, spin: DVec3::ZERO, on_table: true, anchor: pos, still: 0, boosted: 0.0 }
+        Ball { pos, vel: DVec2::ZERO, spin: DVec3::ZERO, on_table: true, rot: DQuat::IDENTITY, anchor: pos, still: 0, boosted: 0.0 }
     }
     /// Velocidad del punto que toca el paño.
     pub fn slip(&self) -> DVec2 {
@@ -267,6 +272,7 @@ impl World {
         }
         self.time += DT;
         for b in self.balls.iter_mut().filter(|b| b.moving()) {
+            b.rot = (DQuat::from_scaled_axis(b.spin * DT) * b.rot).normalize();
             if b.pos.distance_squared(b.anchor) > 1e-6 {
                 b.anchor = b.pos;
                 b.still = 0;
@@ -434,6 +440,13 @@ fn forces(b: &mut Ball, s: Surface, gust: f64) {
         b.boosted += s.boost * DT;
         b.vel += b.vel / v * s.boost * DT;
     }
+    if s.curl != 0.0 {
+        // Gira rumbo y rodado juntos: el trazo depende del camino, no de la fuerza.
+        let turn = DVec2::from_angle(s.curl * v * DT);
+        b.vel = turn.rotate(b.vel);
+        let w = turn.rotate(b.spin.truncate());
+        b.spin = w.extend(b.spin.z);
+    }
     b.vel = s.flow + (b.vel - s.flow) * (-s.drag * DT).exp();
 
     let u = b.slip();
@@ -543,7 +556,7 @@ mod tests {
     }
 
     #[test]
-    fn el_aceite_acelera_hasta_un_limite() {
+    fn el_hielo_acelera_hasta_un_limite() {
         let mut w = with(Surface { slide: 0.012, roll: 0.0, boost: 1.5, ..CLOTH });
         w.shoot(0, DVec2::X, 1.0, 0.0, 0.0);
         let mut ev = vec![];
@@ -555,6 +568,23 @@ mod tests {
             w.step(&mut ev);
         }
         assert!(w.balls[0].vel.x < BOOST_CAP + 0.1);
+    }
+
+    #[test]
+    fn el_aceite_curva_igual_a_cualquier_fuerza() {
+        let heading = |speed| {
+            let mut w = with(Surface { slide: 0.03, curl: 2.0, ..CLOTH });
+            w.shoot(0, DVec2::X, speed, 0.0, 0.0);
+            let (mut ev, mut path) = (vec![], 0.0);
+            while path < 0.4 {
+                let p = w.balls[0].pos;
+                w.step(&mut ev);
+                path += p.distance(w.balls[0].pos);
+            }
+            w.balls[0].vel.to_angle()
+        };
+        assert!((heading(1.5) - 0.8).abs() < 0.05, "{}", heading(1.5));
+        assert!((heading(1.5) - heading(4.0)).abs() < 0.05);
     }
 
     #[test]

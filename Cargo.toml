@@ -10,7 +10,16 @@ edition = "2024"
 glam = "0.34"
 physics = { path = "crates/physics" }
 game = { path = "crates/game" }
+render = { path = "crates/render" }
+view = { path = "crates/view" }
 
 [profile.release]
-opt-level = 3
+opt-level = "s"
 lto = true
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"
+
+# Las físicas corren 240 veces por segundo: ahí importa más la velocidad que el peso.
+[profile.release.package.physics]
+opt-level = 3

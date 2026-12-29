@@ -1,0 +1,10 @@
+[package]
+name = "view"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+glam.workspace = true
+physics.workspace = true
+game.workspace = true
+render.workspace = true

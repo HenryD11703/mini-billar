@@ -22,7 +22,8 @@ Un juego que mezcla billar y minigolf, hecho en Rust con motor de físicas y mot
 - Cada nivel se gana con pocos tiros; tiene un par, como en minigolf.
 - Físicas reales de billar, con peligros exagerados.
 - Las mesas empiezan normales y se van complicando.
-- La primera versión lleva arena, aceite, agua y viento.
+- La primera versión lleva arena, aceite, agua y viento. Después se agregó hielo.
+- El hielo acelera y el aceite desvía.
 - El motor de físicas y el motor 3D son propios.
 
 ## Reglas [SUPUESTO: ajustables al probar]
@@ -34,7 +35,7 @@ Un juego que mezcla billar y minigolf, hecho en Rust con motor de físicas y mot
 
 ## Plataforma y tecnología
 
-- Rust, en un workspace con `physics` (sin gráficos), `game` (reglas y niveles) y `web`.
+- Rust, en un workspace por capas; ver `arch-spine-mini-billar.md`.
 - Se prueba en el navegador con WebAssembly, también desde el teléfono. La versión de escritorio usa el mismo código.
 - `glam` para matemáticas. Para el motor 3D, `wgpu` y `winit`; se comprobó que `wgpu` 31 compila para web con WebGL.
 - Sin Bevy, Rapier ni otro motor.
@@ -53,39 +54,42 @@ Cada peligro hace una sola cosa, para que el jugador pueda anticiparla. Todos ti
 | Peligro | Qué hace | Suave | Medio | Fuerte |
 |---|---|---|---|---|
 | Arena | Frena | 3 veces el paño | 5 veces | 8 veces |
-| Aceite | Acelera hacia donde va la bola; el efecto casi no agarra | 0.8 m/s² | 1.4 m/s² | 2.2 m/s² |
+| Hielo | Acelera hacia donde va la bola; el efecto casi no agarra | 0.8 m/s² | 1.4 m/s² | 2.2 m/s² |
+| Aceite | Curva la bola hacia el lado en que gira la mancha | 7° cada 10 cm | 11° | 18° |
 | Agua | Arrastra hacia donde corre | 0.5 m/s | 0.8 m/s | 1.2 m/s |
 | Viento | Desvía | 1.0 m/s², constante | 1.6 m/s², ráfaga cada 3.2 s | 2.4 m/s², ráfaga cada 2.4 s |
 | Poste móvil | Golpea y cierra el paso | Va y viene | Gira en molino | |
 
-- El aceite le da a cada bola 1.6 m/s como máximo por tiro, para que no rebote sin fin.
+- El hielo le da a cada bola 1.6 m/s como máximo por tiro, para que no rebote sin fin.
 - Los postes y las ráfagas siguen moviéndose mientras se apunta: elegir el momento es parte del tiro.
 
 ## Niveles
 
 1. Paño limpio: aprender a tirar.
 2. La trampa: arena.
-3. La pista: aceite.
-4. El río: agua que lleva a la tronera.
-5. Ventarrón: ráfagas y un poste que va y viene.
-6. El molino: todo junto.
+3. La pista: hielo.
+4. El derrame: aceite.
+5. El río: agua que lleva a la tronera.
+6. Ventarrón: ráfagas y un poste que va y viene.
+7. El molino: todo junto.
 
 ## Construcción
 
-Esto es un prototipo. La vista es 2D desde arriba y se va a tirar: sirve para ajustar las físicas antes de hacer el motor 3D. Faltan a propósito rampas, multijugador, menús y arte final. Revisión: `quick`.
+Esto es un prototipo. Las físicas se ajustaron con una vista 2D; ahora la principal es 3D y la 2D queda de respaldo. Faltan a propósito rampas, multijugador, menús y arte final. Revisión: `quick`.
 
 ## Validación
 
 - Pruebas automáticas de físicas: choques, rodado, que ninguna bola se salga y que el mismo tiro dé siempre el mismo resultado.
 - Un buscador de tiros confirma que cada nivel se puede terminar.
-- Henry juega los seis niveles y dice qué se siente mal.
+- Henry juega los siete niveles y dice qué se siente mal.
 
 **Primera prueba (29 de diciembre):** la fuerza estaba bien. El agua casi no se notaba, faltaba definir qué hace cada peligro, los obstáculos eran muy sencillos y la blanca seguía como en hielo. Se subió la resistencia del paño de 0.012 a 0.04: con 70% de fuerza, la blanca pasó de rodar 1.60 m a 0.94 m después de chocar.
 
+**Segunda prueba (29 de diciembre):** la blanca ya se siente bien y todos los niveles fueron divertidos. El aceite pasó a desviar y su aceleración se movió a un peligro nuevo, el hielo.
+
 ## Después del prototipo
 
-1. Ajustar físicas y peligros con lo que diga Henry.
-2. Arquitectura y épicas con BMAD.
-3. Motor 3D: mesa, bolas, cámara, luz y sombras.
-4. Rampas y desniveles, que necesitan físicas con altura.
-5. Más niveles y versión de escritorio.
+1. Ajustar la vista 3D con lo que diga Henry.
+2. Rampas y desniveles, que necesitan físicas con altura.
+3. Más niveles.
+4. Versión de escritorio.

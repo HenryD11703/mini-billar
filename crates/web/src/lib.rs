@@ -1,4 +1,5 @@
 //! Puente entre el juego y la vista 2D del navegador.
+#![cfg(target_arch = "wasm32")]
 use game::{Game, Kind, LEVELS};
 use glam::dvec2;
 use physics::{DT, Path, Shape};
@@ -87,6 +88,7 @@ impl App {
             let kind = match k {
                 Kind::Sand => "sand",
                 Kind::Oil => "oil",
+                Kind::Ice => "ice",
                 Kind::Water => "water",
                 Kind::Wind => "wind",
             };
@@ -94,7 +96,8 @@ impl App {
                 Shape::Rect { min, max } => ("rect", min, max - min),
                 Shape::Ellipse { center, radii } => ("ellipse", center, radii),
             };
-            let p = (z.surface.push + z.surface.flow).normalize_or_zero();
+            let mut p = (z.surface.push + z.surface.flow).normalize_or_zero();
+            p.x += z.surface.curl.signum() * (z.surface.curl != 0.0) as u8 as f64;
             let sep = if zones.is_empty() { "" } else { "," };
             let _ = write!(
                 zones,
@@ -114,5 +117,48 @@ impl App {
             r#"{{"name":"{}","hint":"{}","movers":[{}],"par":{},"count":{},"w":{},"h":{},"walls":[{}],"posts":[{}],"pockets":[{}],"zones":[{zones}]}}"#,
             l.name, l.hint, movers.join(","), l.par, LEVELS.len(), t.size.x, t.size.y, walls.join(","), circles(&t.posts), circles(&t.pockets)
         )
+    }
+}
+
+/// Vista 3D sobre un canvas con WebGL.
+#[wasm_bindgen]
+pub struct View3d {
+    renderer: render::Renderer,
+    camera: view::Camera,
+    scene: view::Scene,
+}
+
+#[wasm_bindgen]
+impl View3d {
+    pub async fn create(canvas: web_sys::HtmlCanvasElement, digits: Vec<u8>) -> Result<View3d, JsError> {
+        let size = (canvas.width(), canvas.height());
+        let instance = wgpu::Instance::default();
+        let surface = instance.create_surface(wgpu::SurfaceTarget::Canvas(canvas))?;
+        let renderer = render::Renderer::new(&instance, surface, size, &digits)
+            .await
+            .map_err(|e| JsError::new(&e))?;
+        let camera = view::Camera::fit(game::Game::new(0).world.table.size, renderer.aspect());
+        Ok(View3d { renderer, camera, scene: Default::default() })
+    }
+
+    pub fn resize(&mut self, app: &App, w: u32, h: u32) {
+        self.renderer.resize(w, h);
+        self.camera = view::Camera::fit(app.game.world.table.size, self.renderer.aspect());
+    }
+
+    /// Olvida lo que se estaba animando, al cambiar de nivel.
+    pub fn reset(&mut self) {
+        self.scene = Default::default();
+    }
+
+    pub fn draw(&mut self, app: &App, dt: f32, dx: f64, dy: f64, power: f64) {
+        let aim = view::Aim { dir: dvec2(dx, dy), power };
+        let frame = self.scene.frame(&app.game, &self.camera, Some(aim), dt);
+        self.renderer.draw(&frame);
+    }
+
+    /// Punto de la mesa bajo un punto de pantalla (de -1 a 1, y hacia arriba).
+    pub fn pick(&self, x: f32, y: f32) -> Vec<f64> {
+        self.camera.pick(x, y).to_array().to_vec()
     }
 }

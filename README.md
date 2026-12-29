@@ -4,8 +4,10 @@ Billar con peligros de minigolf, en Rust y con motor de físicas propio.
 
 - `crates/physics`: motor de físicas, sin gráficos
 - `crates/game`: reglas, peligros y niveles
-- `crates/web` y `web/`: vista 2D provisional para el navegador
-- `_bmad-output/`: plan del prototipo
+- `crates/render`: motor 3D sobre `wgpu`, con sombras y materiales propios
+- `crates/view`: convierte el juego en una escena 3D
+- `crates/web` y `web/`: conexión con el navegador y vista 2D de respaldo
+- `_bmad-output/`: plan del prototipo y arquitectura
 
 ```sh
 cargo test                                   # pruebas
