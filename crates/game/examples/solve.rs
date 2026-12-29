@@ -9,12 +9,12 @@ fn main() {
             if g.score() > 12 {
                 break;
             }
-            let (mut best, mut pots, n) = (None::<(f64, Game)>, 0, 720 * 5 * 3);
+            let (mut best, mut pots, n) = (None::<(f64, Game)>, 0, 360 * 5 * 3);
             for k in 0..n {
                 let mut s = g.clone();
-                let dir = DVec2::from_angle((k % 720) as f64 * std::f64::consts::TAU / 720.0);
-                let power = [0.2, 0.35, 0.5, 0.7, 1.0][k / 720 % 5];
-                s.shoot(dir, power, 0.0, [-0.7, 0.0, 0.7][k / 3600]);
+                let dir = DVec2::from_angle((k % 360) as f64 * std::f64::consts::TAU / 360.0);
+                let power = [0.2, 0.35, 0.5, 0.7, 1.0][k / 360 % 5];
+                s.shoot(dir, power, 0.0, [-0.7, 0.0, 0.7][k / 1800]);
                 while !s.ready() && !s.won() {
                     s.step();
                 }

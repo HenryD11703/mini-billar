@@ -1,7 +1,7 @@
 //! Puente entre el juego y la vista 2D del navegador.
 use game::{Game, Kind, LEVELS};
 use glam::dvec2;
-use physics::{DT, Shape};
+use physics::{DT, Path, Shape};
 use std::fmt::Write;
 use wasm_bindgen::prelude::*;
 
@@ -50,6 +50,17 @@ impl App {
         vec![d, hit.map_or(-1.0, |i| i as f64)]
     }
 
+    /// x, y de cada poste móvil.
+    pub fn movers(&self) -> Vec<f64> {
+        let w = &self.game.world;
+        w.table.movers.iter().map(|m| m.at(w.time)).flat_map(|p| [p.x, p.y]).collect()
+    }
+    /// Fuerza actual del viento de cada zona, de 0 a 1.
+    pub fn gusts(&self) -> Vec<f64> {
+        let w = &self.game.world;
+        w.table.zones.iter().map(|z| z.surface.gust_at(w.time)).collect()
+    }
+
     pub fn ready(&self) -> bool {
         self.game.ready()
     }
@@ -72,7 +83,7 @@ impl App {
         let walls: Vec<_> =
             t.walls.iter().map(|w| format!("[{},{},{},{}]", w.a.x, w.a.y, w.b.x, w.b.y)).collect();
         let mut zones = String::new();
-        for (z, k) in t.zones.iter().zip(&self.game.kinds) {
+        for (z, (k, force)) in t.zones.iter().zip(&self.game.kinds) {
             let kind = match k {
                 Kind::Sand => "sand",
                 Kind::Oil => "oil",
@@ -83,17 +94,25 @@ impl App {
                 Shape::Rect { min, max } => ("rect", min, max - min),
                 Shape::Ellipse { center, radii } => ("ellipse", center, radii),
             };
-            let p = z.surface.push;
+            let p = (z.surface.push + z.surface.flow).normalize_or_zero();
             let sep = if zones.is_empty() { "" } else { "," };
             let _ = write!(
                 zones,
-                r#"{sep}{{"kind":"{kind}","shape":"{shape}","g":[{},{},{},{}],"push":[{},{}]}}"#,
+                r#"{sep}{{"kind":"{kind}","shape":"{shape}","g":[{},{},{},{}],"force":{force},"dir":[{},{}]}}"#,
                 a.x, a.y, b.x, b.y, p.x, p.y
             );
         }
+        let movers: Vec<_> = t
+            .movers
+            .iter()
+            .map(|m| match m.path {
+                Path::Orbit { c, .. } => format!("[{},{},{}]", m.r, c.x, c.y),
+                Path::Slide { a, b, .. } => format!("[{},{},{},{},{}]", m.r, a.x, a.y, b.x, b.y),
+            })
+            .collect();
         format!(
-            r#"{{"name":"{}","par":{},"count":{},"w":{},"h":{},"walls":[{}],"posts":[{}],"pockets":[{}],"zones":[{zones}]}}"#,
-            l.name, l.par, LEVELS.len(), t.size.x, t.size.y, walls.join(","), circles(&t.posts), circles(&t.pockets)
+            r#"{{"name":"{}","hint":"{}","movers":[{}],"par":{},"count":{},"w":{},"h":{},"walls":[{}],"posts":[{}],"pockets":[{}],"zones":[{zones}]}}"#,
+            l.name, l.hint, movers.join(","), l.par, LEVELS.len(), t.size.x, t.size.y, walls.join(","), circles(&t.posts), circles(&t.pockets)
         )
     }
 }

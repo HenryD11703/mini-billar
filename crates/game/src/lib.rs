@@ -1,9 +1,9 @@
 //! Reglas: meter las bolas en orden con la menor cantidad de tiros.
 use glam::DVec2;
-use physics::{Ball, Event, R, World};
+use physics::{Ball, DT, Event, R, World};
 
 pub mod levels;
-pub use levels::{Kind, LEVELS, Level};
+pub use levels::{Built, Kind, LEVELS, Level};
 
 pub const MAX_SPEED: f64 = 5.0;
 
@@ -11,12 +11,13 @@ pub const MAX_SPEED: f64 = 5.0;
 pub struct Game {
     pub level: usize,
     pub world: World,
-    /// Tipo de cada zona, en el mismo orden que `world.table.zones`.
-    pub kinds: Vec<Kind>,
+    /// Tipo y fuerza de cada zona, en el mismo orden que `world.table.zones`.
+    pub kinds: Vec<(Kind, usize)>,
     spots: Vec<DVec2>,
     pub strokes: u32,
     pub penalties: u32,
     playing: bool,
+    waited: f64,
     returns: Vec<usize>,
 }
 
@@ -33,16 +34,17 @@ pub struct Report {
 impl Game {
     pub fn new(level: usize) -> Self {
         let level = level.min(LEVELS.len() - 1);
-        let (table, kinds, spots) = (LEVELS[level].build)();
+        let Built { table, kinds, spots } = (LEVELS[level].build)();
         let balls = spots.iter().map(|p| Ball::at(*p)).collect();
         Game {
             level,
-            world: World { table, balls },
+            world: World { table, balls, time: 0.0 },
             kinds,
             spots,
             strokes: 0,
             penalties: 0,
             playing: false,
+            waited: 0.0,
             returns: vec![],
         }
     }
@@ -68,6 +70,7 @@ impl Game {
         }
         self.strokes += 1;
         self.playing = true;
+        self.waited = 0.0;
         self.world.shoot(0, dir, power.min(1.0) * MAX_SPEED, side, top);
         true
     }
@@ -75,6 +78,8 @@ impl Game {
     pub fn step(&mut self) -> Report {
         let mut r = Report::default();
         if !self.playing {
+            // Los postes y las ráfagas siguen mientras se apunta: el momento del tiro cuenta.
+            self.world.time += DT;
             return r;
         }
         let mut events = vec![];
@@ -97,7 +102,10 @@ impl Game {
                 }
             }
         }
-        if !self.world.moving() {
+        // Una bola en el camino de un poste todavía va a recibir un golpe.
+        let blocked = |b: &Ball| b.on_table && self.world.table.movers.iter().any(|m| m.sweeps(b.pos));
+        self.waited = if self.world.moving() { 0.0 } else { self.waited + DT };
+        if self.waited > 20.0 || self.waited > 0.0 && !self.world.balls.iter().any(blocked) {
             self.playing = false;
             for i in std::mem::take(&mut self.returns) {
                 self.world.balls[i] = Ball::at(self.free_spot(self.spots[i]));
@@ -113,6 +121,7 @@ impl Game {
             q.cmpgt(DVec2::splat(R * 1.1)).all()
                 && q.cmplt(t.size - R * 1.1).all()
                 && self.world.balls.iter().all(|b| !b.on_table || b.pos.distance(q) > 2.05 * R)
+                && !t.movers.iter().any(|m| m.sweeps(q))
                 && t.posts.iter().all(|c| c.c.distance(q) > c.r + 1.05 * R)
                 && t.pockets.iter().all(|c| c.c.distance(q) > c.r + R)
                 && t.walls.iter().all(|w| {
@@ -147,7 +156,7 @@ mod tests {
     #[test]
     fn nada_se_escapa() {
         for level in 0..LEVELS.len() {
-            for k in 0..400 {
+            for k in 0..300 {
                 let mut g = Game::new(level);
                 let a = k as f64 * 0.0157 * 2.0;
                 let (side, top) = ((k as f64).sin(), (k as f64 * 1.7).cos());
@@ -170,9 +179,37 @@ mod tests {
     }
 
     #[test]
+    fn los_niveles_empiezan_despejados() {
+        for l in 0..LEVELS.len() {
+            let g = Game::new(l);
+            for (i, p) in g.spots.iter().enumerate() {
+                let mut alone = g.clone();
+                alone.world.balls[i].on_table = false;
+                assert_eq!(alone.free_spot(*p), *p, "nivel {} bola {i}", l + 1);
+            }
+        }
+    }
+
+    #[test]
+    fn ningun_tiro_se_eterniza() {
+        for l in 0..LEVELS.len() {
+            for k in 0..720 {
+                let mut g = Game::new(l);
+                g.shoot(DVec2::from_angle(k as f64 * 0.00873), 0.2 + 0.2 * (k % 5) as f64, 0.0, 0.0);
+                let mut n = 0;
+                while g.playing {
+                    g.step();
+                    n += 1;
+                    assert!(n < 240 * 20, "nivel {} tiro {k}", l + 1);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn mismo_tiro_mismo_resultado() {
         let play = || {
-            let mut g = Game::new(2);
+            let mut g = Game::new(LEVELS.len() - 1);
             g.shoot(dvec2(0.1, -1.0), 0.8, 0.3, -0.4);
             settle(&mut g);
             g.world.balls

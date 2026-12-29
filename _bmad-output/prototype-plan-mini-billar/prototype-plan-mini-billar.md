@@ -15,7 +15,7 @@ Un juego que mezcla billar y minigolf, hecho en Rust con motor de físicas y mot
 
 **La pregunta que responde el prototipo:** ¿es divertido tirar cuando la superficie cambia, o los peligros se sienten injustos?
 
-**Qué haría descartar la idea** [SUPUESTO: lo confirma Henry]: que después de jugar los tres niveles varias veces no den ganas de repetirlos, o que los tiros fallados parezcan culpa del juego y no del jugador.
+**Qué haría descartar la idea** [SUPUESTO: lo confirma Henry]: que después de jugar los niveles varias veces no den ganas de repetirlos, o que los tiros fallados parezcan culpa del juego y no del jugador.
 
 ## Decisiones de Henry
 
@@ -44,7 +44,31 @@ Un juego que mezcla billar y minigolf, hecho en Rust con motor de físicas y mot
 - Paso fijo de 240 Hz; dentro de cada paso se calcula el instante de cada choque.
 - Cada bola guarda velocidad y giro en tres ejes. Desliza hasta que el giro alcanza a la velocidad y después rueda.
 - Cada superficie es un juego de parámetros: fricción al deslizar, resistencia al rodar, arrastre y empuje.
-- El empuje del viento y del agua no mueve una bola quieta.
+- Una bola quieta sigue quieta hasta que algo la golpee.
+
+## Peligros
+
+Cada peligro hace una sola cosa, para que el jugador pueda anticiparla. Todos tienen tres fuerzas y se ajustan en `crates/game/src/levels.rs`.
+
+| Peligro | Qué hace | Suave | Medio | Fuerte |
+|---|---|---|---|---|
+| Arena | Frena | 3 veces el paño | 5 veces | 8 veces |
+| Aceite | Acelera hacia donde va la bola; el efecto casi no agarra | 0.8 m/s² | 1.4 m/s² | 2.2 m/s² |
+| Agua | Arrastra hacia donde corre | 0.5 m/s | 0.8 m/s | 1.2 m/s |
+| Viento | Desvía | 1.0 m/s², constante | 1.6 m/s², ráfaga cada 3.2 s | 2.4 m/s², ráfaga cada 2.4 s |
+| Poste móvil | Golpea y cierra el paso | Va y viene | Gira en molino | |
+
+- El aceite le da a cada bola 1.6 m/s como máximo por tiro, para que no rebote sin fin.
+- Los postes y las ráfagas siguen moviéndose mientras se apunta: elegir el momento es parte del tiro.
+
+## Niveles
+
+1. Paño limpio: aprender a tirar.
+2. La trampa: arena.
+3. La pista: aceite.
+4. El río: agua que lleva a la tronera.
+5. Ventarrón: ráfagas y un poste que va y viene.
+6. El molino: todo junto.
 
 ## Construcción
 
@@ -54,7 +78,9 @@ Esto es un prototipo. La vista es 2D desde arriba y se va a tirar: sirve para aj
 
 - Pruebas automáticas de físicas: choques, rodado, que ninguna bola se salga y que el mismo tiro dé siempre el mismo resultado.
 - Un buscador de tiros confirma que cada nivel se puede terminar.
-- Henry juega los tres niveles y dice qué se siente mal.
+- Henry juega los seis niveles y dice qué se siente mal.
+
+**Primera prueba (29 de diciembre):** la fuerza estaba bien. El agua casi no se notaba, faltaba definir qué hace cada peligro, los obstáculos eran muy sencillos y la blanca seguía como en hielo. Se subió la resistencia del paño de 0.012 a 0.04: con 70% de fuerza, la blanca pasó de rodar 1.60 m a 0.94 m después de chocar.
 
 ## Después del prototipo
 
