@@ -1,0 +1,220 @@
+//! Reglas: meter las bolas en orden con la menor cantidad de tiros.
+use glam::DVec2;
+use physics::{Ball, Event, R, World};
+
+pub mod levels;
+pub use levels::{Kind, LEVELS, Level};
+
+pub const MAX_SPEED: f64 = 5.0;
+
+#[derive(Clone)]
+pub struct Game {
+    pub level: usize,
+    pub world: World,
+    /// Tipo de cada zona, en el mismo orden que `world.table.zones`.
+    pub kinds: Vec<Kind>,
+    spots: Vec<DVec2>,
+    pub strokes: u32,
+    pub penalties: u32,
+    playing: bool,
+    returns: Vec<usize>,
+}
+
+/// Lo que pasó durante un avance, para sonido y mensajes.
+#[derive(Default, Clone, Copy, Debug)]
+pub struct Report {
+    pub ball_hit: f64,
+    pub cushion_hit: f64,
+    pub potted: u32,
+    pub scratch: bool,
+    pub wrong: bool,
+}
+
+impl Game {
+    pub fn new(level: usize) -> Self {
+        let level = level.min(LEVELS.len() - 1);
+        let (table, kinds, spots) = (LEVELS[level].build)();
+        let balls = spots.iter().map(|p| Ball::at(*p)).collect();
+        Game {
+            level,
+            world: World { table, balls },
+            kinds,
+            spots,
+            strokes: 0,
+            penalties: 0,
+            playing: false,
+            returns: vec![],
+        }
+    }
+
+    /// Número de la bola que toca meter; `None` si ya no queda ninguna.
+    pub fn target(&self) -> Option<usize> {
+        (1..self.world.balls.len())
+            .find(|&i| self.world.balls[i].on_table || self.returns.contains(&i))
+    }
+    pub fn ready(&self) -> bool {
+        !self.playing && self.target().is_some()
+    }
+    pub fn won(&self) -> bool {
+        !self.playing && self.target().is_none()
+    }
+    pub fn score(&self) -> u32 {
+        self.strokes + self.penalties
+    }
+
+    pub fn shoot(&mut self, dir: DVec2, power: f64, side: f64, top: f64) -> bool {
+        if !self.ready() || dir.length_squared() == 0.0 || power <= 0.0 {
+            return false;
+        }
+        self.strokes += 1;
+        self.playing = true;
+        self.world.shoot(0, dir, power.min(1.0) * MAX_SPEED, side, top);
+        true
+    }
+
+    pub fn step(&mut self) -> Report {
+        let mut r = Report::default();
+        if !self.playing {
+            return r;
+        }
+        let mut events = vec![];
+        self.world.step(&mut events);
+        for e in events {
+            match e {
+                Event::Balls { speed, .. } => r.ball_hit = r.ball_hit.max(speed),
+                Event::Cushion { speed, .. } => r.cushion_hit = r.cushion_hit.max(speed),
+                Event::Pocketed { ball, .. } => {
+                    r.potted += 1;
+                    if ball == 0 {
+                        r.scratch = true;
+                    } else if self.target().is_some_and(|t| t < ball) {
+                        r.wrong = true;
+                    } else {
+                        continue;
+                    }
+                    self.penalties += 1;
+                    self.returns.push(ball);
+                }
+            }
+        }
+        if !self.world.moving() {
+            self.playing = false;
+            for i in std::mem::take(&mut self.returns) {
+                self.world.balls[i] = Ball::at(self.free_spot(self.spots[i]));
+            }
+        }
+        r
+    }
+
+    /// El lugar libre más cercano a `p`.
+    fn free_spot(&self, p: DVec2) -> DVec2 {
+        let t = &self.world.table;
+        let free = |q: DVec2| {
+            q.cmpgt(DVec2::splat(R * 1.1)).all()
+                && q.cmplt(t.size - R * 1.1).all()
+                && self.world.balls.iter().all(|b| !b.on_table || b.pos.distance(q) > 2.05 * R)
+                && t.posts.iter().all(|c| c.c.distance(q) > c.r + 1.05 * R)
+                && t.pockets.iter().all(|c| c.c.distance(q) > c.r + R)
+                && t.walls.iter().all(|w| {
+                    let ab = w.b - w.a;
+                    let u = ((q - w.a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0);
+                    (w.a + ab * u).distance(q) > 1.05 * R
+                })
+        };
+        (0..2000)
+            .map(|k| p + DVec2::from_angle(k as f64 * 2.4) * (k as f64).sqrt() * R * 0.5)
+            .find(|q| free(*q))
+            .unwrap_or(p)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glam::dvec2;
+
+    fn settle(g: &mut Game) {
+        for _ in 0..240 * 120 {
+            if !g.playing {
+                return;
+            }
+            g.step();
+        }
+        panic!("la mesa no se detuvo");
+    }
+
+    /// Miles de tiros a toda potencia: nada se sale, se encima ni da NaN.
+    #[test]
+    fn nada_se_escapa() {
+        for level in 0..LEVELS.len() {
+            for k in 0..400 {
+                let mut g = Game::new(level);
+                let a = k as f64 * 0.0157 * 2.0;
+                let (side, top) = ((k as f64).sin(), (k as f64 * 1.7).cos());
+                g.shoot(DVec2::from_angle(a), 0.3 + (k % 8) as f64 * 0.1, side, top);
+                settle(&mut g);
+                let on: Vec<_> = g.world.balls.iter().filter(|b| b.on_table).collect();
+                for (i, b) in on.iter().enumerate() {
+                    let (p, s) = (b.pos, g.world.table.size);
+                    // En la boca de una tronera el centro puede acercarse más al borde.
+                    let near = g.world.table.pockets.iter().any(|c| c.c.distance(p) < c.r + 2.0 * R);
+                    let m = if near { 0.0 } else { R * 0.99 };
+                    assert!(p.cmpgt(DVec2::splat(m)).all(), "{level} {k} {p}");
+                    assert!(p.cmplt(s - m).all(), "{level} {k} {p}");
+                    for c in &on[i + 1..] {
+                        assert!(c.pos.distance(p) > 2.0 * R - 1e-6, "{level} {k}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn mismo_tiro_mismo_resultado() {
+        let play = || {
+            let mut g = Game::new(2);
+            g.shoot(dvec2(0.1, -1.0), 0.8, 0.3, -0.4);
+            settle(&mut g);
+            g.world.balls
+        };
+        assert_eq!(play(), play());
+    }
+
+    /// Deja solo la blanca y dos bolas alineadas con la tronera de arriba a la izquierda.
+    fn corner(ball: usize) -> Game {
+        let mut g = Game::new(0);
+        for b in &mut g.world.balls[1..] {
+            b.pos = dvec2(0.85, 0.5 + b.pos.x * 0.8);
+        }
+        g.world.balls[1].pos = dvec2(0.8, 1.2);
+        g.world.balls[2].pos = dvec2(0.8, 1.4);
+        g.world.balls[3].pos = dvec2(0.8, 1.6);
+        g.world.balls[0].pos = dvec2(0.4, 0.4);
+        g.world.balls[ball].pos = dvec2(0.2, 0.2);
+        g
+    }
+
+    #[test]
+    fn en_orden_cuenta_y_fuera_de_orden_regresa() {
+        let mut g = corner(1);
+        g.shoot(dvec2(-1.0, -1.0), 0.35, 0.0, -0.6);
+        settle(&mut g);
+        assert_eq!((g.target(), g.score()), (Some(2), 1));
+
+        let mut g = corner(2);
+        g.shoot(dvec2(-1.0, -1.0), 0.35, 0.0, -0.6);
+        settle(&mut g);
+        assert_eq!((g.target(), g.score()), (Some(1), 2));
+        assert!(g.world.balls[2].on_table);
+    }
+
+    #[test]
+    fn la_blanca_regresa_con_castigo() {
+        let mut g = corner(1);
+        g.world.balls[1].pos = dvec2(0.8, 1.2);
+        g.shoot(dvec2(-1.0, -1.0), 0.4, 0.0, 0.0);
+        settle(&mut g);
+        assert!(g.world.balls[0].on_table);
+        assert_eq!(g.score(), 2);
+    }
+}

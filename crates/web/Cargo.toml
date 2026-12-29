@@ -1,0 +1,13 @@
+[package]
+name = "web"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+glam.workspace = true
+physics.workspace = true
+game.workspace = true
+wasm-bindgen = "=0.2.131"
+
+[lib]
+crate-type = ["cdylib"]

@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Mini Billar</title>
+<meta name="claude:search" content="Mini Billar, prototipo jugable que mezcla billar y minigolf. Se arrastra hacia atrás para tirar la blanca y meter las bolas en orden con pocos tiros, en tres mesas con arena, aceite, agua y viento. Vista 2D desde arriba.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{--sun:#ffcb47;--ink:#17323b;--red:#d9381e;--cloth:#1b7488;--white:#fffaf0}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;color-scheme:light;background:var(--sun);color:var(--ink);font:600 16px/1.35 Nunito,system-ui,sans-serif;height:100dvh;display:flex;flex-direction:column;align-items:center;overflow:hidden}
+h1,.big,button{font-family:"Lilita One",Nunito,sans-serif;font-weight:400}
+button{border:0;border-radius:12px;background:var(--ink);color:var(--white);font-size:17px;min-height:44px;padding:0 12px;flex:none;cursor:pointer}
+button:focus-visible,canvas:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+header,footer{width:100%;max-width:520px;padding:8px 14px;display:flex;align-items:center;gap:12px;justify-content:space-between}
+h1{font-size:24px;line-height:1.05;margin:0}
+.big{font-size:24px;line-height:1}
+.stat{text-align:center;font-size:13px}
+.stats{display:flex;gap:14px;flex:none}
+main{position:relative;flex:1;min-height:0;width:100%;display:grid;place-items:center}
+#t{touch-action:none;cursor:crosshair;display:block}
+#msg{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;background:var(--white);border-radius:12px;padding:8px 14px;text-align:center;pointer-events:none}
+#win{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center}
+#win>div{background:var(--white);border-radius:20px;padding:22px 26px;display:grid;gap:12px;justify-items:center}
+[hidden]{display:none!important}
+#spin{touch-action:none;width:60px;height:60px;flex:none;cursor:pointer}
+.lv{display:flex;gap:6px}.lv button{width:44px;padding:0;background:#0000;color:var(--ink);border:2px solid var(--ink)}.lv button[aria-pressed=true]{background:var(--ink);color:var(--white)}
+label{font-size:13px;line-height:1.2}
+</style></head><body>
+<header><h1 id="name">Mini Billar</h1><div class="stats"><div class="stat"><div class="big" id="tg">1</div>sigue</div><div class="stat"><div class="big" id="sc">0</div>tiros</div><div class="stat"><div class="big" id="par">4</div>par</div></div></header>
+<main><canvas id="t" tabindex="0" aria-label="Mesa de billar. Arrastra hacia atrás y suelta para tirar."></canvas>
+<div id="msg" role="status">Arrastra hacia atrás y suelta para tirar</div>
+<div id="win" hidden><div><div class="big" id="wt" style="font-size:32px"></div><div id="wd"></div><button id="next"></button></div></div></main>
+<footer><div style="display:flex;align-items:center;gap:10px"><canvas id="spin" width="120" height="120" aria-label="Efecto: toca dónde pegarle a la blanca; doble toque para centrar"></canvas><label>Efecto</label></div>
+<div class="lv" id="lv"></div><button id="re">Reiniciar</button></footer>
+<script src="mini_billar.js"></script>
+<script>{
+const $=i=>document.getElementById(i),cv=$('t'),g=cv.getContext('2d'),sp=$('spin'),sg=sp.getContext('2d');
+const COL=['#fffaf0','#ffcb47','#2356c4','#d9381e','#6b3fa0','#f0842c','#23875a','#7c2530','#1b1b1f','#ffcb47'];
+let app,L,S=1,ox=0,oy=0,aim=null,spin=[0,0],lv=0,last=0,time=0,note=0,fall=[],prev=[],ac;
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const store={get(){try{return +localStorage.getItem('mb-lv')||0}catch{return 0}},set(v){try{localStorage.setItem('mb-lv',v)}catch{}}};
+const X=x=>ox+x*S,Y=y=>oy+y*S;
+
+function load(n){lv=n;store.set(n);app?.free();app=new wasm_bindgen.App(n);L=JSON.parse(app.level());prev=[...app.balls()];fall=[];aim=null;
+  $('name').textContent=L.name;$('par').textContent=L.par;$('win').hidden=true;
+  $('lv').innerHTML=Array.from({length:L.count},(_,i)=>`<button aria-pressed="${i==n}" aria-label="Nivel ${i+1}">${i+1}</button>`).join('');
+  [...$('lv').children].forEach((b,i)=>b.onclick=()=>load(i));say(n?'':'Arrastra hacia atrás y suelta para tirar',1e9);hud();size()}
+function say(t,s=2.5){$('msg').textContent=t;$('msg').hidden=!t;note=time+s}
+function hud(){$('sc').textContent=app.score();$('tg').textContent=app.target()||'–'}
+function size(){const b=cv.parentElement,m=.075,w=b.clientWidth-8,h=b.clientHeight-4;S=Math.min(w/(L.w+2*m),h/(L.h+2*m));
+  const cw=S*(L.w+2*m),ch=S*(L.h+2*m),d=devicePixelRatio||1;cv.style.width=cw+'px';cv.style.height=ch+'px';cv.width=cw*d;cv.height=ch*d;g.setTransform(d,0,0,d,0,0);ox=oy=m*S}
+function snd(f,v,len=.05){if(!ac||v<.02)return;const o=ac.createOscillator(),a=ac.createGain(),t=ac.currentTime;o.frequency.value=f;o.type='triangle';
+  a.gain.setValueAtTime(Math.min(.35,v*.12),t);a.gain.exponentialRampToValueAtTime(.0001,t+len);o.connect(a).connect(ac.destination);o.start(t);o.stop(t+len)}
+function path(z){const[a,b,c,d]=z.g;g.beginPath();z.shape=='rect'?g.rect(X(a),Y(b),c*S,d*S):g.ellipse(X(a),Y(b),c*S,d*S,0,0,7)}
+function box(z){const[a,b,c,d]=z.g;return z.shape=='rect'?[a,b,c,d]:[a-c,b-d,2*c,2*d]}
+const rnd=i=>{const v=Math.sin(i*127.1)*43758.5;return v-Math.floor(v)};
+const disc=(x,y,r,c)=>{g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()};
+
+function zone(z){const[bx,by,bw,bh]=box(z),k=z.kind,t=calm?0:time;g.save();path(z);
+  g.fillStyle={sand:'#e8c98a',oil:'#1d2433',water:'#4db8e8',wind:'#ffffff1c'}[k];g.fill();g.clip();
+  if(k=='sand')for(let i=0;i<90;i++)disc(X(bx+rnd(i)*bw),Y(by+rnd(i+200)*bh),1+rnd(i+9),i%2?'#c9a25d':'#fff0c9');
+  if(k=='oil'){g.lineWidth=S*.02;['#8d5bd0','#3fa7c9','#e08bb5'].forEach((c,i)=>{g.strokeStyle=c+'66';g.beginPath();g.ellipse(X(bx+bw*.42),Y(by+bh*.4),bw*S*(.14+i*.1),bh*S*(.1+i*.09),.5,0,7);g.stroke()})}
+  if(k=='water'||k=='wind'){const n=k=='water'?26:12,dir=Math.sign(z.push[0]);g.lineCap='round';g.lineWidth=k=='water'?2:3;g.strokeStyle=k=='water'?'#ffffff99':'#ffffff8c';
+    for(let i=0;i<n;i++){const len=(.05+rnd(i)*.09)*(k=='wind'?1.8:1),sx=(((rnd(i+50)+dir*t*(.18+rnd(i)*.1)*(k=='wind'?2.6:1))%1.3)+1.3)%1.3-.15,y=Y(by+bh*(i+.5)/n);
+      g.beginPath();g.moveTo(X(bx+sx*bw),y);g.quadraticCurveTo(X(bx+sx*bw+len/2),y-(k=='water'?4:0),X(bx+sx*bw+len),y);g.stroke();
+      if(k=='wind'){const e=X(bx+sx*bw+(dir>0?len:0));g.beginPath();g.moveTo(e-dir*6,y-5);g.lineTo(e,y);g.lineTo(e-dir*6,y+5);g.stroke()}}}
+  g.restore()}
+
+function ball(i,x,y,r){g.save();disc(x+r*.18,y+r*.28,r,'#0003');disc(x,y,r,COL[i]);
+  if(i){disc(x,y,r*.58,'#fffaf0');g.fillStyle='#17323b';g.font=`800 ${r*.95}px Nunito,sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(i,x,y+r*.05)}
+  disc(x-r*.38,y-r*.42,r*.2,'#ffffffb0');g.restore()}
+
+function draw(){const m=.075*S,W=L.w*S,H=L.h*S;g.clearRect(0,0,W+2*m,H+2*m);
+  g.fillStyle='#fffaf0';g.beginPath();g.roundRect(0,0,W+2*m,H+2*m,m*1.1);g.fill();
+  g.save();g.clip();g.fillStyle='#d9381e';const st=S*.09;for(let y=0;y<H+2*m;y+=st*2)g.fillRect(0,y,W+2*m,st);g.restore();
+  g.fillStyle='#fffaf0';g.beginPath();g.roundRect(m*.45,m*.45,W+m*1.1,H+m*1.1,m*.6);g.fill();
+  g.fillStyle='#1b7488';g.fillRect(ox,oy,W,H);
+  L.zones.forEach(zone);
+  for(const p of L.pockets)disc(X(p[0]),Y(p[1]),p[2]*S,'#10181c');
+  g.lineCap='round';g.strokeStyle='#0f4552';g.lineWidth=5;for(const w of L.walls){g.beginPath();g.moveTo(X(w[0]),Y(w[1]));g.lineTo(X(w[2]),Y(w[3]));g.stroke()}
+  for(const p of L.posts){disc(X(p[0])+2,Y(p[1])+4,p[2]*S,'#0004');disc(X(p[0]),Y(p[1]),p[2]*S,'#17323b');disc(X(p[0]),Y(p[1]),p[2]*S*.5,'#ffcb47')}
+  const b=app.balls(),r=.028575*S,tg=app.target();
+  fall=fall.filter(f=>time-f.t<.25);for(const f of fall)ball(f.i,X(f.x),Y(f.y),r*(1-(time-f.t)/.25));
+  if(app.ready()&&tg){g.strokeStyle='#ffcb47';g.lineWidth=3;g.beginPath();g.arc(X(b[tg*3]),Y(b[tg*3+1]),r+5,0,7);g.stroke()}
+  if(aim&&aim.p>0){const[dx,dy]=aim.d,x=b[0],y=b[1],[d,hit]=app.ray(dx,dy),gx=x+dx*d,gy=y+dy*d;
+    g.strokeStyle='#fffaf0';g.lineWidth=2;g.setLineDash([2,7]);g.beginPath();g.moveTo(X(x),Y(y));g.lineTo(X(gx),Y(gy));g.stroke();g.setLineDash([]);g.beginPath();g.arc(X(gx),Y(gy),r,0,7);g.stroke();
+    if(hit>=0){const hx=b[hit*3],hy=b[hit*3+1],n=Math.hypot(hx-gx,hy-gy)||1;g.beginPath();g.moveTo(X(hx),Y(hy));g.lineTo(X(hx+(hx-gx)/n*.13),Y(hy+(hy-gy)/n*.13));g.stroke()}
+    const q=.045+aim.p*.14;g.strokeStyle='#17323b';g.lineWidth=9;g.beginPath();g.moveTo(X(x-dx*q),Y(y-dy*q));g.lineTo(X(x-dx*(q+.5)),Y(y-dy*(q+.5)));g.stroke();
+    g.strokeStyle='#ffcb47';g.lineWidth=5;g.stroke()}
+  for(let i=b.length/3-1;i>=0;i--)if(b[i*3+2])ball(i,X(b[i*3]),Y(b[i*3+1]),r);
+  if(aim&&aim.p>0){const bw=W*.6,bx=X(L.w/2)-bw/2,by=oy+H-26;g.fillStyle='#17323b';g.beginPath();g.roundRect(bx-4,by-4,bw+8,18,9);g.fill();g.fillStyle=aim.p>.75?'#d9381e':'#ffcb47';g.beginPath();g.roundRect(bx,by,Math.max(10,bw*aim.p),10,5);g.fill()}}
+
+function drawSpin(){sg.clearRect(0,0,120,120);sg.fillStyle='#fffaf0';sg.beginPath();sg.arc(60,60,56,0,7);sg.fill();sg.strokeStyle='#17323b';sg.lineWidth=4;sg.stroke();sg.lineWidth=1.5;sg.beginPath();sg.moveTo(60,14);sg.lineTo(60,106);sg.moveTo(14,60);sg.lineTo(106,60);sg.stroke();sg.fillStyle='#d9381e';sg.beginPath();sg.arc(60+spin[0]*42,60-spin[1]*42,11,0,7);sg.fill()}
+const setSpin=e=>{const q=sp.getBoundingClientRect();let x=(e.clientX-q.left-30)/21,y=-(e.clientY-q.top-30)/21,n=Math.hypot(x,y);if(n>1){x/=n;y/=n}spin=n<.15?[0,0]:[x,y];drawSpin()};
+sp.onpointerdown=e=>{sp.setPointerCapture(e.pointerId);setSpin(e)};sp.onpointermove=e=>{if(e.buttons)setSpin(e)};sp.ondblclick=()=>{spin=[0,0];drawSpin()};
+
+let from=null;
+cv.onpointerdown=e=>{ac??=new(window.AudioContext||webkitAudioContext)();ac.resume();if(!app.ready())return;cv.setPointerCapture(e.pointerId);from=[e.clientX,e.clientY];aim={d:[0,-1],p:0}};
+cv.onpointermove=e=>{if(!from)return;const x=from[0]-e.clientX,y=from[1]-e.clientY,n=Math.hypot(x,y);aim=n<14?{d:[0,-1],p:0}:{d:[x/n,y/n],p:Math.min(1,(n-14)/Math.min(190,innerHeight*.28))}};
+cv.onpointerup=()=>{if(from&&aim.p>0){const p=aim.p;if(app.shoot(aim.d[0],aim.d[1],.03+.97*p*p,spin[0],spin[1])){snd(300,1+p*3,.06);say('');hud()}}from=aim=null};
+cv.onpointercancel=()=>{from=aim=null};
+$('re').onclick=()=>load(lv);
+$('next').onclick=()=>load((lv+1)%L.count);
+
+function frame(ms){const dt=Math.min(.1,(ms-last)/1000);last=ms;time+=dt;
+  const was=app.ready(),[bb,cu,pot,scr,wr]=app.advance(dt),b=app.balls();
+  if(bb)snd(1900,bb);if(cu)snd(170,cu*1.5,.09);
+  if(pot){snd(95,3,.25);for(let i=0;i<b.length/3;i++)if(prev[i*3+2]&&!b[i*3+2])fall.push({i,x:b[i*3],y:b[i*3+1],t:time})}
+  prev=b;
+  if(scr)say('Entró la blanca: +1 tiro');else if(wr)say('Fuera de orden: regresa y +1 tiro');
+  if(pot||(!was&&app.ready()))hud();
+  if(note&&time>note){$('msg').hidden=true;note=0}
+  if(app.won()&&$('win').hidden){hud();const d=app.score()-L.par;$('wt').textContent=d<0?'¡Bajo par!':d?'¡Lo lograste!':'¡En el par!';$('wd').textContent=`${app.score()} tiros, par ${L.par}`;$('next').textContent=lv+1<L.count?'Siguiente nivel':'Volver al primero';$('win').hidden=false;$('msg').hidden=true}
+  draw();requestAnimationFrame(frame)}
+addEventListener('resize',()=>L&&size());
+try{wasm_bindgen.initSync({module:Uint8Array.from(atob(MINI_BILLAR_WASM),c=>c.charCodeAt(0))});drawSpin();load(Math.min(2,store.get()));requestAnimationFrame(t=>{last=t;frame(t)});window.__app=()=>app}
+catch(e){say('No se pudo cargar el juego: '+e.message,1e9)}
+}</script></body></html>
