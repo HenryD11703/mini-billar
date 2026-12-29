@@ -6,6 +6,7 @@ use game::{Game, Kind};
 use glam::{DVec2, Mat4, Quat, Vec2, Vec3, Vec4, vec2, vec3};
 use glam::camera::rh::{proj::directx as proj, view as rh};
 use physics::{Path, R, Shape};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use render::{Frame, Material, Mesh, Patch, rgb};
 
 const BALLS: [u32; 10] = [
@@ -25,24 +26,130 @@ pub struct Aim {
     pub power: f64,
 }
 
+/// Vista ya calculada para un cuadro.
 #[derive(Clone, Copy)]
 pub struct Camera {
     pub eye: Vec3,
     pub view_proj: Mat4,
+    aspect: f32,
+}
+
+/// Dónde quiere estar la cámara. Con acercamiento 1 se ve la mesa completa;
+/// al acercar, el centro se mueve hacia la blanca.
+#[derive(Clone, Copy, Debug)]
+pub struct Pose {
+    /// Vuelta alrededor de la mesa; 0 es desde el lado del jugador.
+    pub yaw: f32,
+    /// Inclinación: 90° es desde arriba.
+    pub pitch: f32,
+    pub zoom: f32,
+}
+
+const TILT: Pose = Pose { yaw: 0.0, pitch: 1.05, zoom: 1.0 };
+const TOP: Pose = Pose { yaw: 0.0, pitch: FRAC_PI_2, zoom: 1.0 };
+const FOV: f32 = 0.5;
+
+impl Pose {
+    fn clamped(self) -> Self {
+        Pose { yaw: self.yaw, pitch: self.pitch.clamp(0.4, FRAC_PI_2), zoom: self.zoom.clamp(1.0, 3.5) }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Preset {
+    Tilt,
+    Top,
+    /// Detrás de la blanca, mirando a la bola que sigue.
+    Cue,
+}
+
+/// Cámara que el jugador puede mover.
+pub struct Rig {
+    pose: Pose,
+    goal: Pose,
+    focus: Vec2,
+    preset: Option<Preset>,
+    was_ready: bool,
+    placed: bool,
+}
+
+impl Default for Rig {
+    fn default() -> Self {
+        let preset = Some(Preset::Tilt);
+        Rig { pose: TILT, goal: TILT, focus: Vec2::ZERO, preset, was_ready: false, placed: false }
+    }
+}
+
+impl Rig {
+    pub fn set(&mut self, preset: Preset, game: &Game) {
+        self.preset = Some(preset);
+        self.goal = match preset {
+            Preset::Tilt => TILT,
+            Preset::Top => TOP,
+            Preset::Cue => behind_cue(game),
+        };
+        // Dar la vuelta por el lado corto.
+        self.pose.yaw = self.goal.yaw + wrap(self.pose.yaw - self.goal.yaw);
+    }
+
+    /// Movimiento con los dedos o el ratón; `zoom` multiplica.
+    pub fn nudge(&mut self, yaw: f32, pitch: f32, zoom: f32) {
+        self.preset = None;
+        self.pose.yaw += yaw;
+        self.pose.pitch += pitch;
+        self.pose.zoom *= zoom;
+        self.pose = self.pose.clamped();
+        self.goal = self.pose;
+    }
+
+    pub fn update(&mut self, game: &Game, aspect: f32, dt: f32) -> Camera {
+        let ready = game.ready();
+        if ready && !self.was_ready && self.preset == Some(Preset::Cue) {
+            self.set(Preset::Cue, game);
+        }
+        self.was_ready = ready;
+        let cue = game.world.balls[0];
+        let k = 1.0 - (-dt * 6.0).exp();
+        if cue.on_table {
+            let to = cue.pos.as_vec2();
+            self.focus = if self.placed { self.focus.lerp(to, k) } else { to };
+            self.placed = true;
+        }
+        self.pose.yaw += (self.goal.yaw - self.pose.yaw) * k;
+        self.pose.pitch += (self.goal.pitch - self.pose.pitch) * k;
+        self.pose.zoom += (self.goal.zoom - self.pose.zoom) * k;
+        Camera::new(game.world.table.size, aspect, self.pose, self.focus)
+    }
+}
+
+fn wrap(a: f32) -> f32 {
+    (a + PI).rem_euclid(TAU) - PI
+}
+
+fn behind_cue(game: &Game) -> Pose {
+    let from = game.world.balls[0].pos;
+    let to = game.target().map_or(game.world.table.size / 2.0, |t| game.world.balls[t].pos);
+    let d = (from - to).as_vec2();
+    Pose { yaw: d.x.atan2(d.y), pitch: 0.55, zoom: 1.9 }
 }
 
 impl Camera {
-    /// La cámara más cercana que deja ver la mesa completa.
-    pub fn fit(size: DVec2, aspect: f32) -> Self {
+    pub fn new(size: DVec2, aspect: f32, pose: Pose, focus: Vec2) -> Self {
         let (w, h) = (size.x as f32, size.y as f32);
-        let back = vec3(0.0, 0.87, 0.5).normalize();
-        let proj = proj::perspective(0.5, aspect, 0.1, 40.0);
-        let mut target = vec3(w / 2.0, 0.0, h / 2.0);
-        let mut dist = 4.0f32;
-        let mut cam = Camera { eye: Vec3::ZERO, view_proj: Mat4::IDENTITY };
-        for _ in 0..24 {
+        let ((sy, cy), (sp, cp)) = (pose.yaw.sin_cos(), pose.pitch.sin_cos());
+        let back = vec3(sy * cp, sp, cy * cp);
+        let up = vec3(-sy * sp, cp, -cy * sp);
+        let (right, ahead) = (vec3(cy, 0.0, -sy), vec3(-sy, 0.0, -cy));
+        let proj = proj::perspective(FOV, aspect, 0.1, 40.0);
+        let look = |target: Vec3, dist: f32| {
             let eye = target + back * dist;
-            cam = Camera { eye, view_proj: proj * rh::look_at_mat4(eye, target, Vec3::Y) };
+            Camera { eye, view_proj: proj * rh::look_at_mat4(eye, target, up), aspect }
+        };
+        let mut target = vec3(w / 2.0, 0.0, h / 2.0);
+        let mut dist = 5.0f32;
+        let tan = (FOV / 2.0).tan();
+        for _ in 0..24 {
+            let cam = look(target, dist);
             let (mut lo, mut hi) = (Vec2::splat(9.0), Vec2::splat(-9.0));
             for x in [-RIM, w + RIM] {
                 for z in [-RIM, h + RIM] {
@@ -53,20 +160,31 @@ impl Camera {
                     }
                 }
             }
-            let half = (hi - lo) / 2.0;
-            // En vertical, un punto de pantalla equivale a más mesa por la inclinación.
-            target.z -= (hi.y + lo.y) / 2.0 * dist * 0.28;
-            dist *= 1.0 + (half.x.max(half.y) / 0.985 - 1.0) * 0.8;
+            let (mid, half) = ((hi + lo) / 2.0, (hi - lo) / 2.0);
+            target += (right * mid.x * aspect + ahead * mid.y / sp) * tan * dist * 0.8;
+            dist *= 1.0 + (half.x.max(half.y) / 0.985 - 1.0) * 0.7;
+            dist = dist.clamp(1.5, 20.0);
         }
-        cam
+        let near = 1.0 - 1.0 / pose.zoom;
+        look(target.lerp(vec3(focus.x, 0.0, focus.y), near), dist / pose.zoom)
     }
 
-    /// Punto de la mesa bajo un punto de pantalla (de -1 a 1, y hacia arriba).
-    pub fn pick(&self, x: f32, y: f32) -> DVec2 {
-        let inv = self.view_proj.inverse();
-        let (a, b) = (inv.project_point3(vec3(x, y, 0.2)), inv.project_point3(vec3(x, y, 0.9)));
-        let p = a + (b - a) * (a.y / (a.y - b.y));
-        vec2(p.x, p.z).as_dvec2()
+    /// Dirección en la mesa que corresponde a un arrastre en pixeles (y hacia abajo),
+    /// vista desde el punto `at`. Así el taco sigue al dedo con cualquier cámara.
+    pub fn drag(&self, at: DVec2, dx: f32, dy: f32) -> DVec2 {
+        let on = |p: Vec2| {
+            let q = self.view_proj.project_point3(vec3(p.x, 0.0, p.y));
+            vec2(q.x * self.aspect, -q.y)
+        };
+        let (p, e) = (at.as_vec2(), 0.01);
+        let o = on(p);
+        let (a, b) = (on(p + Vec2::X * e) - o, on(p + Vec2::Y * e) - o);
+        let det = a.perp_dot(b);
+        if det.abs() < 1e-12 {
+            return DVec2::ZERO;
+        }
+        let d = vec2(dx, dy);
+        (vec2(d.perp_dot(b), a.perp_dot(d)) / det).normalize_or_zero().as_dvec2()
     }
 }
 
@@ -292,19 +410,58 @@ mod tests {
     use super::*;
 
     #[test]
-    fn la_camara_ve_toda_la_mesa_y_apunta_bien() {
+    fn la_camara_ve_toda_la_mesa_desde_cualquier_lado() {
         let size = DVec2::new(1.0, 1.8);
         for aspect in [0.45, 0.6, 0.8, 1.6] {
-            let cam = Camera::fit(size, aspect);
-            let mut reach = 0.0f32;
-            for (x, y) in [(-0.1, -0.1), (1.1, -0.1), (-0.1, 1.9), (1.1, 1.9), (0.3, 1.4)] {
-                let s = cam.view_proj.project_point3(vec3(x, 0.0, y));
-                assert!(s.x.abs() <= 1.0 && s.y.abs() <= 1.0, "{aspect} {s}");
-                reach = reach.max(s.x.abs()).max(s.y.abs());
-                let p = cam.pick(s.x, s.y).as_vec2();
-                assert!(p.distance(vec2(x, y)) < 1e-2, "{p}");
+            for pitch in [0.4, 0.8, 1.05, FRAC_PI_2] {
+                for k in 0..12 {
+                    let pose = Pose { yaw: k as f32 * 0.55, pitch, zoom: 1.0 };
+                    let cam = Camera::new(size, aspect, pose, Vec2::ZERO);
+                    let mut reach = 0.0f32;
+                    for (x, y) in [(-0.1, -0.1), (1.1, -0.1), (-0.1, 1.9), (1.1, 1.9)] {
+                        let s = cam.view_proj.project_point3(vec3(x, 0.0, y));
+                        assert!(s.x.abs() <= 1.0 && s.y.abs() <= 1.0, "{aspect} {pose:?} {s}");
+                        reach = reach.max(s.x.abs()).max(s.y.abs());
+                    }
+                    assert!(reach > 0.85, "{aspect} {pose:?} {reach}");
+                }
             }
-            assert!(reach > 0.9, "{aspect} {reach}");
+        }
+    }
+
+    #[test]
+    fn el_taco_sigue_al_dedo() {
+        let (size, at) = (DVec2::new(1.0, 1.8), DVec2::new(0.4, 1.3));
+        for pose in [TILT, TOP, Pose { yaw: 2.0, pitch: 0.5, zoom: 2.0 }] {
+            let cam = Camera::new(size, 0.6, pose, at.as_vec2());
+            let px = |p: DVec2| {
+                let q = cam.view_proj.project_point3(vec3(p.x as f32, 0.0, p.y as f32));
+                vec2(q.x * 0.6, -q.y)
+            };
+            for k in 0..8 {
+                let drag = Vec2::from_angle(k as f32 * 0.8);
+                let dir = cam.drag(at, drag.x, drag.y);
+                let seen = (px(at + dir * 0.02) - px(at)).normalize();
+                assert!(seen.dot(drag) > 0.999, "{pose:?} {drag} {seen}");
+            }
+        }
+    }
+
+    #[test]
+    fn detras_de_la_blanca_la_bola_queda_enfrente() {
+        for l in 0..game::LEVELS.len() {
+            let game = Game::new(l);
+            let mut rig = Rig::default();
+            rig.set(Preset::Cue, &game);
+            let cam = rig.update(&game, 0.6, 10.0);
+            let see = |i: usize| {
+                let p = game.world.balls[i].pos.as_vec2();
+                cam.view_proj.project_point3(vec3(p.x, 0.03, p.y))
+            };
+            let (cue, ball) = (see(0), see(1));
+            assert!(cue.truncate().abs().max_element() < 0.95, "nivel {} {cue}", l + 1);
+            assert!(ball.truncate().abs().max_element() < 0.95, "nivel {} {ball}", l + 1);
+            assert!(ball.y > cue.y, "nivel {}", l + 1);
         }
     }
 }

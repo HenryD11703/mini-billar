@@ -62,6 +62,11 @@ flowchart LR
 - **Evita:** que el juego deje de abrir en teléfonos.
 - **Regla:** solo límites `downlevel_webgl2_defaults`, sin compute shaders. Si no hay WebGL, queda la vista 2D.
 
+### AD-7: El taco sigue al dedo con cualquier cámara
+- **Aplica a:** `view`, `web`
+- **Evita:** que apuntar cambie al girar o acercar la vista.
+- **Regla:** todo arrastre pasa por `Camera::drag`. Un dedo tira y dos mueven la cámara; un gesto de cámara nunca termina en tiro.
+
 ## Convenciones
 
 | Tema | Convención |
@@ -94,4 +99,3 @@ flowchart LR
 | Física con altura para rampas y saltos | Al empezar rampas |
 | Ventana de escritorio con `winit` | Al empezar la versión de escritorio; hoy los números de las bolas los dibuja el navegador y ahí harán falta incluidos |
 | Niveles en archivos en vez de código | Cuando haya un editor o más de 15 niveles |
-| Cámara desde la blanca | Según lo que diga Henry al probar |

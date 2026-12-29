@@ -24,6 +24,7 @@ Un juego que mezcla billar y minigolf, hecho en Rust con motor de físicas y mot
 - Las mesas empiezan normales y se van complicando.
 - La primera versión lleva arena, aceite, agua y viento. Después se agregó hielo.
 - El hielo acelera y el aceite desvía.
+- El jugador puede mover la cámara.
 - El motor de físicas y el motor 3D son propios.
 
 ## Reglas [SUPUESTO: ajustables al probar]
@@ -55,7 +56,7 @@ Cada peligro hace una sola cosa, para que el jugador pueda anticiparla. Todos ti
 |---|---|---|---|---|
 | Arena | Frena | 3 veces el paño | 5 veces | 8 veces |
 | Hielo | Acelera hacia donde va la bola; el efecto casi no agarra | 0.8 m/s² | 1.4 m/s² | 2.2 m/s² |
-| Aceite | Curva la bola hacia el lado en que gira la mancha | 7° cada 10 cm | 11° | 18° |
+| Aceite | Curva la bola hacia el lado en que gira la mancha | 11° cada 10 cm | 18° | 29° |
 | Agua | Arrastra hacia donde corre | 0.5 m/s | 0.8 m/s | 1.2 m/s |
 | Viento | Desvía | 1.0 m/s², constante | 1.6 m/s², ráfaga cada 3.2 s | 2.4 m/s², ráfaga cada 2.4 s |
 | Poste móvil | Golpea y cierra el paso | Va y viene | Gira en molino | |
@@ -87,9 +88,10 @@ Esto es un prototipo. Las físicas se ajustaron con una vista 2D; ahora la princ
 
 **Segunda prueba (29 de diciembre):** la blanca ya se siente bien y todos los niveles fueron divertidos. El aceite pasó a desviar y su aceleración se movió a un peligro nuevo, el hielo.
 
+**Tercera prueba (29 de diciembre):** el 3D va fluido en el teléfono de Henry y se apunta bien. Pidió poder mover la cámara y manchas de aceite más pequeñas y menos feas. Las manchas se redujeron y curvan más por centímetro, para que sigan pesando en el tiro.
+
 ## Después del prototipo
 
-1. Ajustar la vista 3D con lo que diga Henry.
-2. Rampas y desniveles, que necesitan físicas con altura.
-3. Más niveles.
-4. Versión de escritorio.
+1. Rampas y desniveles, que necesitan físicas con altura.
+2. Más niveles.
+3. Versión de escritorio.

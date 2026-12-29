@@ -11,7 +11,7 @@ h1,.big,button{font-family:"Lilita One",Nunito,sans-serif;font-weight:400}
 button{border:0;border-radius:12px;background:var(--ink);color:var(--white);font-size:17px;min-height:44px;padding:0 12px;flex:none;cursor:pointer}
 button:focus-visible,canvas:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-header,footer{width:100%;max-width:520px;padding:8px 14px;display:flex;align-items:center;gap:12px;justify-content:space-between}
+header,footer{width:100%;max-width:520px;padding:8px 12px;display:flex;align-items:center;gap:8px;justify-content:space-between}
 h1{font-size:24px;line-height:1.05;margin:0}
 .big{font-size:24px;line-height:1}
 .stat{text-align:center;font-size:13px}
@@ -24,7 +24,7 @@ main{position:relative;flex:1;min-height:0;width:100%;display:grid;place-items:c
 #win>div{background:var(--white);border-radius:20px;padding:22px 26px;display:grid;gap:12px;justify-items:center}
 [hidden]{display:none!important}
 #spin{touch-action:none;width:60px;height:60px;flex:none;cursor:pointer}
-.lv{display:flex;gap:8px;align-items:center}.lv button{width:44px;padding:0;background:#0000;color:var(--ink);border:2px solid var(--ink)}
+.lv span{flex:none;font-size:20px}.lv{display:flex;gap:6px;flex:none;align-items:center}.lv button{width:44px;padding:0;background:#0000;color:var(--ink);border:2px solid var(--ink)}
 label{font-size:13px;line-height:1.2}
 </style></head><body>
 <header><h1 id="name">Mini Billar</h1><div class="stats"><div class="stat"><div class="big" id="tg">1</div>sigue</div><div class="stat"><div class="big" id="sc">0</div>tiros</div><div class="stat"><div class="big" id="par">4</div>par</div></div></header>
@@ -33,7 +33,7 @@ label{font-size:13px;line-height:1.2}
 <div id="pw" hidden><i></i></div>
 <div id="msg" role="status">Arrastra hacia atrás y suelta para tirar</div>
 <div id="win" hidden><div><div class="big" id="wt" style="font-size:32px"></div><div id="wd"></div><button id="next"></button></div></div></main>
-<footer><div style="display:flex;align-items:center;gap:10px"><canvas id="spin" width="120" height="120" aria-label="Efecto: toca dónde pegarle a la blanca; doble toque para centrar"></canvas><label>Efecto</label></div><button id="vw" aria-label="Cambiar entre vista 3D y 2D">2D</button>
+<footer><div style="display:flex;align-items:center;gap:10px"><canvas id="spin" width="120" height="120" aria-label="Efecto: toca dónde pegarle a la blanca; doble toque para centrar"></canvas><label>Efecto</label></div><button id="vw" aria-label="Cambiar cámara" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h12v10H3zM15 11l6-3.5v9L15 13z"/></svg></button>
 <div class="lv"><button id="pv" aria-label="Nivel anterior">‹</button><span class="big" id="lv"></span><button id="nx" aria-label="Nivel siguiente">›</button></div><button id="re" aria-label="Reiniciar nivel" style="font-size:22px">↺</button></footer>
 <script src="mini_billar.js"></script>
 <script>{
@@ -49,7 +49,7 @@ function load(n){lv=n;store.set(n);app?.free();app=new wasm_bindgen.App(n);L=JSO
   $('lv').textContent=`${n+1}/${L.count}`;say(L.hint,7);hud();size()}
 function say(t,s=2.5){$('msg').textContent=t;$('msg').hidden=!t;note=time+s}
 function hud(){$('sc').textContent=app.score();$('tg').textContent=app.target()||'–'}
-function size(){const c3=$('g');if(on3){const d=Math.min(2,devicePixelRatio||1)*res,b=cv.parentElement;c3.width=Math.round(b.clientWidth*d);c3.height=Math.round(b.clientHeight*d);v3.resize(app,c3.width,c3.height);return}const b=cv.parentElement,m=.075,w=b.clientWidth-8,h=b.clientHeight-4;S=Math.min(w/(L.w+2*m),h/(L.h+2*m));
+function size(){const c3=$('g');if(on3){const d=Math.min(2,devicePixelRatio||1)*res,b=cv.parentElement;c3.width=Math.round(b.clientWidth*d);c3.height=Math.round(b.clientHeight*d);v3.resize(c3.width,c3.height);return}const b=cv.parentElement,m=.075,w=b.clientWidth-8,h=b.clientHeight-4;S=Math.min(w/(L.w+2*m),h/(L.h+2*m));
   const cw=S*(L.w+2*m),ch=S*(L.h+2*m),d=devicePixelRatio||1;cv.style.width=cw+'px';cv.style.height=ch+'px';cv.width=cw*d;cv.height=ch*d;g.setTransform(d,0,0,d,0,0);ox=oy=m*S}
 function snd(f,v,len=.05){if(!ac||v<.02)return;const o=ac.createOscillator(),a=ac.createGain(),t=ac.currentTime;o.frequency.value=f;o.type='triangle';
   a.gain.setValueAtTime(Math.min(.35,v*.12),t);a.gain.exponentialRampToValueAtTime(.0001,t+len);o.connect(a).connect(ac.destination);o.start(t);o.stop(t+len)}
@@ -101,18 +101,26 @@ const setSpin=e=>{const q=sp.getBoundingClientRect();let x=(e.clientX-q.left-30)
 sp.onpointerdown=e=>{sp.setPointerCapture(e.pointerId);setSpin(e)};sp.onpointermove=e=>{if(e.buttons)setSpin(e)};sp.ondblclick=()=>{spin=[0,0];drawSpin()};
 
 let from=null;
-// En 3D el arrastre se mide sobre la mesa, para respetar la perspectiva.
-const spot=(x,y)=>{const q=$('g').getBoundingClientRect();return v3.pick((x-q.left)/q.width*2-1,1-(y-q.top)/q.height*2)};
-const down=e=>{ac??=new(window.AudioContext||webkitAudioContext)();ac.resume();if(!app.ready())return;e.target.setPointerCapture(e.pointerId);from=[e.clientX,e.clientY];aim={d:[0,-1],p:0}};
-const move=e=>{if(!from)return;let x=from[0]-e.clientX,y=from[1]-e.clientY;const n=Math.hypot(x,y),p=n<14?0:Math.min(1,(n-14)/Math.min(190,innerHeight*.28));
-  if(p&&on3){const a=spot(...from),b=spot(e.clientX,e.clientY);x=a[0]-b[0];y=a[1]-b[1]}const m=Math.hypot(x,y)||1;aim={d:p?[x/m,y/m]:[0,-1],p}};
-const up=()=>{if(from&&aim.p>0){const p=aim.p;if(app.shoot(aim.d[0],aim.d[1],.03+.97*p*p,spin[0],spin[1])){snd(300,1+p*3,.06);say('');hud()}}from=aim=null};
-for(const c of[cv,$('g')]){c.onpointerdown=down;c.onpointermove=move;c.onpointerup=up;c.onpointercancel=()=>{from=aim=null}}
-function mode(m){on3=m&&!!v3;$('g').hidden=!on3;cv.hidden=on3;$('vw').textContent=on3?'2D':'3D';size()}
-$('vw').onclick=()=>mode(!on3);
+const start=e=>{ac??=new(window.AudioContext||webkitAudioContext)();ac.resume();if(!app.ready())return;from=[e.clientX,e.clientY];aim={d:[0,-1],p:0}};
+const pull=e=>{if(!from)return;const x=from[0]-e.clientX,y=from[1]-e.clientY,n=Math.hypot(x,y);
+  aim=n<14?{d:[0,-1],p:0}:{d:on3?v3.aim(app,x,y):[x/n,y/n],p:Math.min(1,(n-14)/Math.min(190,innerHeight*.28))}};
+const fire=()=>{if(from&&aim.p>0){const p=aim.p;if(app.shoot(aim.d[0],aim.d[1],.03+.97*p*p,spin[0],spin[1])){snd(300,1+p*3,.06);say('');hud()}}from=aim=null};
+// Un dedo tira. Dos dedos, o el botón derecho del ratón, mueven la cámara.
+const pts=new Map();let cam=null;
+const grip=()=>{const[a,b]=[...pts.values()];return b?{x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,d:Math.hypot(a[0]-b[0],a[1]-b[1]),a:Math.atan2(b[1]-a[1],b[0]-a[0])}:{x:a[0],y:a[1],d:1,a:0}};
+for(const c of[cv,$('g')]){
+  c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);
+    if(on3&&(pts.size==2||e.button==2)){from=aim=null;cam=grip()}else if(pts.size==1&&e.button==0)start(e)};
+  c.onpointermove=e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,[e.clientX,e.clientY]);if(!cam)return pull(e);
+    if(cam.end)return;const n=grip();let t=n.a-cam.a;t=Math.atan2(Math.sin(t),Math.cos(t));v3.nudge(-(n.x-cam.x)*.007+t,(n.y-cam.y)*.006,pts.size>1?Math.max(20,n.d)/Math.max(20,cam.d):1);cam=n};
+  c.onpointerup=c.onpointercancel=e=>{pts.delete(e.pointerId);if(cam){if(pts.size)cam={end:1};else cam=null}else if(e.type=='pointerup')fire();else from=aim=null};
+  c.oncontextmenu=e=>e.preventDefault()}
+$('g').addEventListener('wheel',e=>{e.preventDefault();v3.nudge(0,0,Math.exp(-e.deltaY*.0012))},{passive:false});
+let ps=0;$('vw').onclick=()=>{ps=(ps+1)%3;v3.preset(app,ps);say('Cámara: '+['inclinada','desde arriba','desde la blanca'][ps],1.6)};
+function mode(m){on3=m&&!!v3;$('g').hidden=$('vw').hidden=!on3;cv.hidden=on3;size()}
 function atlas(){const c=document.createElement('canvas');c.width=1280;c.height=128;const x=c.getContext('2d');x.fillStyle='#fff';x.font='800 104px Nunito,sans-serif';x.textAlign='center';x.textBaseline='middle';
   for(let i=1;i<10;i++)x.fillText(i,i*128+64,70);const d=x.getImageData(0,0,1280,128).data,o=new Uint8Array(1280*128);for(let i=0;i<o.length;i++)o[i]=d[i*4+3];return o}
-async function start3d(){try{await document.fonts?.load('800 104px Nunito');const c=$('g');c.width=c.height=64;v3=await wasm_bindgen.View3d.create(c,atlas());mode(true)}catch(e){v3=null;$('vw').hidden=true;console.warn('Sin 3D:',e)}}
+async function start3d(){try{await document.fonts?.load('800 104px Nunito');const c=$('g');c.width=c.height=64;v3=await wasm_bindgen.View3d.create(c,atlas());mode(true)}catch(e){v3=null;mode(false);console.warn('Sin 3D:',e)}}
 $('pv').onclick=()=>load((lv+L.count-1)%L.count);$('nx').onclick=()=>load((lv+1)%L.count);
 $('re').onclick=()=>load(lv);
 $('next').onclick=()=>load((lv+1)%L.count);
@@ -129,7 +137,7 @@ function frame(ms){const dt=Math.min(.1,(ms-last)/1000);last=ms;time+=dt;frameDt
   // Si el teléfono no llega a unos 35 cuadros por segundo, baja la resolución.
   if(on3&&!document.hidden){slow=dt>.029?slow+1:Math.max(0,slow-.5);if(slow>45&&res>.5){res*=.75;slow=0;size()}}
   const p=aim?.p||0;$('pw').hidden=!p;if(p){const b=$('pw').firstChild;b.style.width=p*100+'%';b.style.background=p>.75?'var(--red)':''}
-  if(on3)v3.draw(app,calm?0:dt,...(aim?.d||[0,-1]),p);else draw();requestAnimationFrame(frame)}
+  if(on3)v3.draw(app,dt,calm,...(aim?.d||[0,-1]),p);else draw();requestAnimationFrame(frame)}
 addEventListener('resize',()=>L&&size());
 try{wasm_bindgen.initSync({module:Uint8Array.from(atob(MINI_BILLAR_WASM),c=>c.charCodeAt(0))});drawSpin();load(Math.min(2,store.get()));requestAnimationFrame(t=>{last=t;frame(t)});start3d();window.__app=()=>app}
 catch(e){say('No se pudo cargar el juego: '+e.message,1e9)}

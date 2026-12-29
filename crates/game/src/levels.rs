@@ -24,7 +24,7 @@ impl Kind {
             Kind::Sand => Surface { slide: 0.5, roll: by([0.12, 0.2, 0.32]), ..CLOTH },
             Kind::Ice => Surface { slide: 0.012, roll: 0.006, boost: by([0.8, 1.4, 2.2]), ..CLOTH },
             // El lado lo da el signo de `dir.x`: positivo curva a la derecha de la bola.
-            Kind::Oil => Surface { slide: 0.03, curl: by([1.2, 2.0, 3.2]) * dir.x, ..CLOTH },
+            Kind::Oil => Surface { slide: 0.03, curl: by([1.9, 3.2, 5.0]) * dir.x, ..CLOTH },
             Kind::Water => Surface {
                 slide: 0.12,
                 drag: by([1.8, 2.4, 3.0]),
@@ -58,7 +58,7 @@ pub struct Level {
 }
 
 pub const LEVELS: [Level; 7] = [
-    Level { name: "Paño limpio", hint: "Arrastra hacia atrás y suelta para tirar", par: 4, build: clean },
+    Level { name: "Paño limpio", hint: "Un dedo: tira hacia atrás y suelta. Dos dedos: cámara", par: 4, build: clean },
     Level { name: "La trampa", hint: "La arena frena la bola: pégale más fuerte", par: 5, build: sand },
     Level { name: "La pista", hint: "El hielo acelera la bola: pégale suave", par: 5, build: ice },
     Level { name: "El derrame", hint: "El aceite curva la bola hacia donde gira", par: 5, build: oil },
@@ -142,9 +142,9 @@ fn oil() -> Built {
     t.posts.push(post(0.5, 0.9, 0.035));
     t.walls.push(wall(0.4, 0.4, 0.6, 0.4));
     let zones = [
-        (Kind::Oil, 1, ellipse(0.24, 1.0, 0.19, 0.2), DVec2::X),
-        (Kind::Oil, 2, ellipse(0.76, 1.0, 0.19, 0.2), DVec2::NEG_X),
-        (Kind::Oil, 3, ellipse(0.5, 0.6, 0.17, 0.13), DVec2::X),
+        (Kind::Oil, 1, ellipse(0.25, 0.98, 0.12, 0.12), DVec2::X),
+        (Kind::Oil, 2, ellipse(0.75, 0.98, 0.12, 0.12), DVec2::NEG_X),
+        (Kind::Oil, 3, ellipse(0.5, 0.6, 0.11, 0.1), DVec2::X),
     ];
     finish(t, &zones, &[(0.5, 1.5), (0.25, 0.62), (0.77, 0.6), (0.5, 0.2)])
 }
@@ -188,7 +188,7 @@ fn mill() -> Built {
     t.walls.extend([wall(0.0, 0.66, 0.14, 0.66), wall(0.86, 0.66, W, 0.66)]);
     let zones = [
         (Kind::Water, 3, rect(0.0, 1.02, W, 1.22), DVec2::NEG_X),
-        (Kind::Oil, 2, ellipse(0.17, 0.3, 0.12, 0.15), DVec2::X),
+        (Kind::Oil, 2, ellipse(0.17, 0.3, 0.085, 0.085), DVec2::X),
         (Kind::Ice, 1, ellipse(0.84, 0.86, 0.12, 0.09), DVec2::ZERO),
         (Kind::Sand, 3, ellipse(0.5, 0.18, 0.13, 0.1), DVec2::ZERO),
         (Kind::Wind, 2, rect(0.7, 0.1, 0.98, 0.5), DVec2::Y),

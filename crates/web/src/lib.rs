@@ -124,6 +124,7 @@ impl App {
 #[wasm_bindgen]
 pub struct View3d {
     renderer: render::Renderer,
+    rig: view::Rig,
     camera: view::Camera,
     scene: view::Scene,
 }
@@ -137,13 +138,12 @@ impl View3d {
         let renderer = render::Renderer::new(&instance, surface, size, &digits)
             .await
             .map_err(|e| JsError::new(&e))?;
-        let camera = view::Camera::fit(game::Game::new(0).world.table.size, renderer.aspect());
-        Ok(View3d { renderer, camera, scene: Default::default() })
+        let camera = view::Rig::default().update(&game::Game::new(0), renderer.aspect(), 0.0);
+        Ok(View3d { renderer, rig: Default::default(), camera, scene: Default::default() })
     }
 
-    pub fn resize(&mut self, app: &App, w: u32, h: u32) {
+    pub fn resize(&mut self, w: u32, h: u32) {
         self.renderer.resize(w, h);
-        self.camera = view::Camera::fit(app.game.world.table.size, self.renderer.aspect());
     }
 
     /// Olvida lo que se estaba animando, al cambiar de nivel.
@@ -151,14 +151,26 @@ impl View3d {
         self.scene = Default::default();
     }
 
-    pub fn draw(&mut self, app: &App, dt: f32, dx: f64, dy: f64, power: f64) {
+    /// `calm`: la cámara salta a su lugar en vez de deslizarse.
+    pub fn draw(&mut self, app: &App, dt: f32, calm: bool, dx: f64, dy: f64, power: f64) {
+        self.camera = self.rig.update(&app.game, self.renderer.aspect(), if calm { 10.0 } else { dt });
         let aim = view::Aim { dir: dvec2(dx, dy), power };
         let frame = self.scene.frame(&app.game, &self.camera, Some(aim), dt);
         self.renderer.draw(&frame);
     }
 
-    /// Punto de la mesa bajo un punto de pantalla (de -1 a 1, y hacia arriba).
-    pub fn pick(&self, x: f32, y: f32) -> Vec<f64> {
-        self.camera.pick(x, y).to_array().to_vec()
+    /// Dirección de tiro para un arrastre en pixeles.
+    pub fn aim(&self, app: &App, dx: f32, dy: f32) -> Vec<f64> {
+        self.camera.drag(app.game.world.balls[0].pos, dx, dy).to_array().to_vec()
+    }
+
+    /// 0 inclinada, 1 desde arriba, 2 desde la blanca.
+    pub fn preset(&mut self, app: &App, n: u32) {
+        let preset = [view::Preset::Tilt, view::Preset::Top, view::Preset::Cue][n as usize % 3];
+        self.rig.set(preset, &app.game);
+    }
+
+    pub fn nudge(&mut self, yaw: f32, pitch: f32, zoom: f32) {
+        self.rig.nudge(yaw, pitch, zoom);
     }
 }

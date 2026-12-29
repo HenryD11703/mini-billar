@@ -97,7 +97,7 @@ fn cloth(p: vec2f) -> Mat {
         let z = g.patches[i];
         let d = (p - z.geom.xy) / z.geom.zw;
         let edge = 0.004 / min(z.geom.z, z.geom.w);
-        let wob = (noise(p * 38.0 + f32(i) * 9.0) - 0.5) * 0.09;
+        let wob = (noise(p * 38.0 + f32(i) * 9.0) - 0.5) * select(0.09, 0.05, z.kind.x > 0.5 && z.kind.x < 1.5);
         var r = max(abs(d.x), abs(d.y));
         if (z.kind.y > 0.5) { r = length(d) + wob; }
         let k = smoothstep(1.0 + edge, 1.0 - edge, r);
@@ -117,11 +117,13 @@ fn cloth(p: vec2f) -> Mat {
             let q = p - z.geom.xy;
             let rr = length(q) + 0.001;
             let spin = sign(z.dir.x);
-            let swirl = atan2(q.y, q.x) * 3.0 - spin * (log(rr) * 5.0 + z.dir.z * 6.0);
-            let band = smoothstep(0.35, 0.8, sin(swirl)) * smoothstep(1.0, 0.7, r) * smoothstep(0.015, 0.05, rr);
-            let film = 0.5 + 0.5 * cos(vec3f(0.0, 2.1, 4.2) + rr * 38.0 + noise(p * 14.0) * 5.0);
-            c = vec3f(0.012, 0.012, 0.022) + film * 0.035 + band * vec3f(0.42, 0.2, 0.5) * (0.35 + f * 0.25);
-            gloss = 0.9;
+            let swirl = atan2(q.y, q.x) * 2.0 - spin * (r * 5.5 + z.dir.z * 6.0);
+            let band = smoothstep(0.80, 0.97, sin(swirl)) * smoothstep(0.82, 0.55, r) * smoothstep(0.08, 0.3, r);
+            // Película de colores solo en la orilla, como un charco de aceite.
+            let film = 0.5 + 0.5 * cos(vec3f(0.0, 2.1, 4.2) + r * 13.0 + noise(p * 16.0) * 2.5);
+            let rim = smoothstep(0.62, 0.86, r) * smoothstep(1.02, 0.9, r);
+            c = vec3f(0.007, 0.010, 0.018) + film * rim * 0.16 + band * vec3f(0.55, 0.72, 0.85) * (0.25 + f * 0.15);
+            gloss = 1.0;
         } else if (z.kind.x < 2.5) { // agua
             let t = g.info.x;
             let q = vec2f(along - z.dir.z * 0.35, across);
