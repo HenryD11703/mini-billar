@@ -179,8 +179,15 @@ fn cloth(p: vec2f) -> Mat {
     if (kind == 1) {
         let m = cloth(p);
         c = m.color;
-        n = m.n;
         gloss = m.gloss;
+        // Lo alto se ve más claro y lo hondo más oscuro, con curvas de nivel cada 6 mm:
+        // blancas al subir, negras al bajar. La luz exagera la inclinación para que se note.
+        let y = o.world.y;
+        c *= 1.0 + clamp(y * 20.0, -0.5, 0.6);
+        let tilt = length(n.xz);
+        let line = abs(fract(y / 0.006 + 0.5) - 0.5) * 0.006 / max(tilt, 0.02);
+        c = mix(c, select(vec3f(0.0, 0.03, 0.05), vec3f(0.8, 0.97, 1.0), y > 0.0), smoothstep(0.0024, 0.0010, line) * smoothstep(0.03, 0.07, tilt) * 0.42);
+        n = normalize(vec3f(n.x * 3.5, n.y, n.z * 3.5) + m.n - vec3f(0.0, 1.0, 0.0));
     } else if (kind == 4) { // marco a rayas
         let s = select(o.world.x, o.world.z, o.info.y > 0.5);
         let q = max(max(-p.x, p.x - g.table.x), max(-p.y, p.y - g.table.y));

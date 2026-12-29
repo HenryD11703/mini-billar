@@ -67,6 +67,11 @@ flowchart LR
 - **Evita:** que apuntar cambie al girar o acercar la vista.
 - **Regla:** todo arrastre pasa por `Camera::drag`. Un dedo tira y dos mueven la cámara; un gesto de cámara nunca termina en tiro.
 
+### AD-8: El desnivel es una altura sobre el plano
+- **Aplica a:** `physics`, `view`
+- **Evita:** que lo que se dibuja y lo que se calcula no coincidan.
+- **Regla:** `Table::ground` da altura y pendiente, y es la única fuente para la física y la malla. Los choques se resuelven en el plano; vale mientras la pendiente sea menor a 0.35.
+
 ## Convenciones
 
 | Tema | Convención |
@@ -96,6 +101,6 @@ flowchart LR
 
 | Decisión | Cuándo |
 |---|---|
-| Física con altura para rampas y saltos | Al empezar rampas |
+| Altura y velocidad vertical de la bola | Al empezar saltos |
 | Ventana de escritorio con `winit` | Al empezar la versión de escritorio; hoy los números de las bolas los dibuja el navegador y ahí harán falta incluidos |
 | Niveles en archivos en vez de código | Cuando haya un editor o más de 15 niveles |

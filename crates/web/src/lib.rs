@@ -2,7 +2,7 @@
 #![cfg(target_arch = "wasm32")]
 use game::{Game, Kind, LEVELS};
 use glam::dvec2;
-use physics::{DT, Path, Shape};
+use physics::{DT, Path, Relief, Shape};
 use std::fmt::Write;
 use wasm_bindgen::prelude::*;
 
@@ -113,9 +113,19 @@ impl App {
                 Path::Slide { a, b, .. } => format!("[{},{},{},{},{}]", m.r, a.x, a.y, b.x, b.y),
             })
             .collect();
+        let reliefs: Vec<_> = t
+            .reliefs
+            .iter()
+            .map(|r| match r {
+                Relief::Bump { c, radii, h } => format!("[0,{},{},{},{},{h}]", c.x, c.y, radii.x, radii.y),
+                Relief::Mesa { min, max, ramp, h } => {
+                    format!("[{ramp},{},{},{},{},{h}]", min.x, min.y, max.x, max.y)
+                }
+            })
+            .collect();
         format!(
-            r#"{{"name":"{}","hint":"{}","movers":[{}],"par":{},"count":{},"w":{},"h":{},"walls":[{}],"posts":[{}],"pockets":[{}],"zones":[{zones}]}}"#,
-            l.name, l.hint, movers.join(","), l.par, LEVELS.len(), t.size.x, t.size.y, walls.join(","), circles(&t.posts), circles(&t.pockets)
+            r#"{{"name":"{}","hint":"{}","movers":[{}],"reliefs":[{}],"par":{},"count":{},"w":{},"h":{},"walls":[{}],"posts":[{}],"pockets":[{}],"zones":[{zones}]}}"#,
+            l.name, l.hint, movers.join(","), reliefs.join(","), l.par, LEVELS.len(), t.size.x, t.size.y, walls.join(","), circles(&t.posts), circles(&t.pockets)
         )
     }
 }
@@ -154,6 +164,9 @@ impl View3d {
     /// `calm`: la cámara salta a su lugar en vez de deslizarse.
     pub fn draw(&mut self, app: &App, dt: f32, calm: bool, dx: f64, dy: f64, power: f64) {
         self.camera = self.rig.update(&app.game, self.renderer.aspect(), if calm { 10.0 } else { dt });
+        if let Some(mesh) = self.scene.terrain(&app.game) {
+            self.renderer.set_terrain(&mesh);
+        }
         let aim = view::Aim { dir: dvec2(dx, dy), power };
         let frame = self.scene.frame(&app.game, &self.camera, Some(aim), dt);
         self.renderer.draw(&frame);

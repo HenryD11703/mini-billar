@@ -1,5 +1,5 @@
 use glam::{DVec2, dvec2};
-use physics::{CLOTH, Circle, Mover, Path, Shape, Surface, Table, Wall, Zone};
+use physics::{CLOTH, Circle, Mover, Path, Relief, Shape, Surface, Table, Wall, Zone};
 use std::f64::consts::TAU;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -57,13 +57,16 @@ pub struct Level {
     pub build: fn() -> Built,
 }
 
-pub const LEVELS: [Level; 7] = [
+pub const LEVELS: [Level; 10] = [
     Level { name: "Paño limpio", hint: "Un dedo: tira hacia atrás y suelta. Dos dedos: cámara", par: 4, build: clean },
     Level { name: "La trampa", hint: "La arena frena la bola: pégale más fuerte", par: 5, build: sand },
     Level { name: "La pista", hint: "El hielo acelera la bola: pégale suave", par: 5, build: ice },
     Level { name: "El derrame", hint: "El aceite curva la bola hacia donde gira", par: 5, build: oil },
     Level { name: "El río", hint: "El agua arrastra la bola hacia la tronera", par: 5, build: river },
     Level { name: "Ventarrón", hint: "Viento por ráfagas: espera la calma", par: 6, build: gale },
+    Level { name: "La loma", hint: "La loma desvía: pásala con fuerza o rodéala", par: 6, build: hill },
+    Level { name: "Los hoyos", hint: "Los hoyos atrapan la bola si va despacio", par: 6, build: hollows },
+    Level { name: "La meseta", hint: "Sube la rampa sin pasarte del otro lado", par: 6, build: mesa },
     Level { name: "El molino", hint: "Solo chocan las puntas del molino", par: 7, build: mill },
 ];
 
@@ -180,6 +183,38 @@ fn gale() -> Built {
         (Kind::Wind, 3, rect(0.0, 0.42, W, 0.76), DVec2::NEG_X),
     ];
     finish(t, &zones, &[(0.5, 1.55), (0.3, 0.8), (0.7, 0.58), (0.5, 0.2)])
+}
+
+fn bump(x: f64, y: f64, rx: f64, ry: f64, h: f64) -> Relief {
+    Relief::Bump { c: dvec2(x, y), radii: dvec2(rx, ry), h }
+}
+
+fn hill() -> Built {
+    let mut t = table();
+    t.reliefs.extend([bump(0.5, 0.86, 0.36, 0.34, 0.036), bump(0.8, 0.36, 0.13, 0.13, 0.014)]);
+    t.walls.push(wall(0.0, 1.3, 0.16, 1.3));
+    finish(t, &[], &[(0.5, 1.5), (0.5, 0.3), (0.16, 0.6), (0.84, 0.62)])
+}
+
+fn hollows() -> Built {
+    let mut t = table();
+    t.reliefs.extend([
+        bump(0.28, 0.52, 0.18, 0.18, -0.022),
+        bump(0.72, 0.78, 0.18, 0.18, -0.026),
+        bump(0.38, 1.08, 0.16, 0.16, -0.022),
+    ]);
+    t.posts.push(post(0.5, 0.36, 0.035));
+    let zones = [(Kind::Sand, 1, ellipse(0.8, 0.26, 0.12, 0.1), DVec2::ZERO)];
+    finish(t, &zones, &[(0.5, 1.5), (0.28, 0.52), (0.72, 0.78), (0.5, 0.2)])
+}
+
+fn mesa() -> Built {
+    let mut t = table();
+    let (min, max) = (dvec2(0.17, 0.38), dvec2(0.83, 1.04));
+    t.reliefs.push(Relief::Mesa { min, max, ramp: 0.18, h: 0.034 });
+    t.posts.push(post(0.5, 0.71, 0.03));
+    let zones = [(Kind::Ice, 1, rect(0.4, 1.1, 0.6, 1.3), DVec2::ZERO)];
+    finish(t, &zones, &[(0.5, 1.5), (0.42, 0.62), (0.88, 0.32), (0.3, 0.2)])
 }
 
 fn mill() -> Built {

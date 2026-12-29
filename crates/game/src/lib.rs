@@ -121,6 +121,8 @@ impl Game {
             q.cmpgt(DVec2::splat(R * 1.1)).all()
                 && q.cmplt(t.size - R * 1.1).all()
                 && self.world.balls.iter().all(|b| !b.on_table || b.pos.distance(q) > 2.05 * R)
+                // En una pendiente no se quedaría quieta.
+                && t.ground(q).1.length() < 0.02
                 && !t.movers.iter().any(|m| m.sweeps(q))
                 && t.posts.iter().all(|c| c.c.distance(q) > c.r + 1.05 * R)
                 && t.pockets.iter().all(|c| c.c.distance(q) > c.r + R)
@@ -187,6 +189,18 @@ mod tests {
                 alone.world.balls[i].on_table = false;
                 assert_eq!(alone.free_spot(*p), *p, "nivel {} bola {i}", l + 1);
             }
+        }
+    }
+
+    #[test]
+    fn los_desniveles_no_tocan_paredes_ni_troneras() {
+        for (l, level) in LEVELS.iter().enumerate() {
+            let t = (level.build)().table;
+            let flat = |p: DVec2| assert_eq!(t.ground(p).0, 0.0, "nivel {} en {p}", l + 1);
+            for w in &t.walls {
+                (0..=20).for_each(|k| flat(w.a.lerp(w.b, k as f64 / 20.0)));
+            }
+            t.pockets.iter().for_each(|p| (0..12).for_each(|k| flat(p.c + DVec2::from_angle(k as f64 * 0.53) * p.r)));
         }
     }
 

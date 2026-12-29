@@ -93,6 +93,39 @@ pub struct Circle {
     pub r: f64,
 }
 
+/// Desnivel del paño. Todos bajan a cero en su orilla sin escalón.
+#[derive(Clone, Copy, Debug)]
+pub enum Relief {
+    /// Loma, u hoyo si `h` es negativa.
+    Bump { c: DVec2, radii: DVec2, h: f64 },
+    /// Parte alta plana con rampas de ancho `ramp` alrededor.
+    Mesa { min: DVec2, max: DVec2, ramp: f64, h: f64 },
+}
+
+impl Relief {
+    /// Altura y pendiente en un punto.
+    pub fn at(&self, p: DVec2) -> (f64, DVec2) {
+        match *self {
+            Relief::Bump { c, radii, h } => {
+                let d = (p - c) / radii;
+                let k = 1.0 - d.length_squared();
+                if k <= 0.0 { (0.0, DVec2::ZERO) } else { (h * k * k, d / radii * (-4.0 * h * k)) }
+            }
+            Relief::Mesa { min, max, ramp, h } => {
+                // Subida suave desde cada lado y su derivada.
+                let side = |x: f64, a: f64, b: f64| {
+                    let (d, s) = if x - a < b - x { (x - a, 1.0) } else { (b - x, -1.0) };
+                    let t = (d / ramp).clamp(0.0, 1.0);
+                    (t * t * (3.0 - 2.0 * t), s * 6.0 * t * (1.0 - t) / ramp)
+                };
+                let (x, dx) = side(p.x, min.x, max.x);
+                let (y, dy) = side(p.y, min.y, max.y);
+                (h * x * y, dvec2(dx * y, x * dy) * h)
+            }
+        }
+    }
+}
+
 /// Poste que se mueve solo, como el molino del minigolf.
 #[derive(Clone, Copy, Debug)]
 pub enum Path {
@@ -132,12 +165,20 @@ impl Mover {
 
 #[derive(Clone, Debug, Default)]
 pub struct Table {
+    pub reliefs: Vec<Relief>,
     pub movers: Vec<Mover>,
     pub size: DVec2,
     pub walls: Vec<Wall>,
     pub posts: Vec<Circle>,
     pub pockets: Vec<Circle>,
     pub zones: Vec<Zone>,
+}
+
+impl Table {
+    /// Altura y pendiente del paño en un punto.
+    pub fn ground(&self, p: DVec2) -> (f64, DVec2) {
+        self.reliefs.iter().map(|r| r.at(p)).fold((0.0, DVec2::ZERO), |a, b| (a.0 + b.0, a.1 + b.1))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -245,7 +286,8 @@ impl World {
         for i in 0..self.balls.len() {
             if self.balls[i].moving() {
                 let s = self.surface_at(self.balls[i].pos);
-                forces(&mut self.balls[i], s, s.gust_at(self.time));
+                let slope = self.table.ground(self.balls[i].pos).1;
+                forces(&mut self.balls[i], s, s.gust_at(self.time), slope);
             }
         }
         // Dentro del paso cada poste va en línea recta a velocidad constante.
@@ -277,10 +319,11 @@ impl World {
                 b.anchor = b.pos;
                 b.still = 0;
             } else {
-                b.still += 1;
-                if b.still > STILL_STEPS {
+                b.still = (b.still + 1).min(STILL_STEPS);
+                // La cuenta no se reinicia al parar: así dos bolas apoyadas en un hoyo
+                // no se despiertan una a la otra sin fin.
+                if b.still == STILL_STEPS && b.vel.length() < 0.05 {
                     b.stop();
-                    b.still = 0;
                 }
             }
         }
@@ -432,7 +475,9 @@ impl World {
     }
 }
 
-fn forces(b: &mut Ball, s: Surface, gust: f64) {
+fn forces(b: &mut Ball, s: Surface, gust: f64, slope: DVec2) {
+    // La bola siempre va pegada al paño: la pendiente solo la empuja cuesta abajo.
+    b.vel -= slope * G * DT;
     let v = b.vel.length();
     // El viento se apaga en bolas casi quietas para que la mesa pueda detenerse.
     b.vel += s.push * gust * (v / 0.3).min(1.0) * DT;
@@ -458,11 +503,12 @@ fn forces(b: &mut Ball, s: Surface, gust: f64) {
         b.floor_impulse(-u * 2.0 / 7.0);
         let v = b.vel.length();
         let slow = (v - s.roll * G * DT).max(0.0);
-        if slow < REST {
+        if slow >= REST {
+            b.vel *= slow / v;
+        } else if slope.length() * 5.0 / 7.0 < s.roll {
             b.stop();
             return;
         }
-        b.vel *= slow / v;
         b.set_rolling();
     }
     // El efecto lateral pivotea sobre el paño y se pierde solo.
@@ -585,6 +631,78 @@ mod tests {
         };
         assert!((heading(1.5) - 0.8).abs() < 0.05, "{}", heading(1.5));
         assert!((heading(1.5) - heading(4.0)).abs() < 0.05);
+    }
+
+    fn hill(h: f64) -> World {
+        let mut w = open(&[dvec2(-1.0, 0.0)]);
+        w.table.reliefs.push(Relief::Bump { c: DVec2::ZERO, radii: DVec2::splat(0.4), h });
+        w
+    }
+
+    #[test]
+    fn la_loma_regresa_un_tiro_debil_y_deja_pasar_uno_fuerte() {
+        let end = |speed| {
+            let mut w = hill(0.04);
+            w.shoot(0, DVec2::X, speed, 0.0, 0.4);
+            run(&mut w);
+            w.balls[0].pos.x
+        };
+        assert!(end(1.1) < -0.3, "{}", end(1.1));
+        assert!(end(1.9) > 0.3, "{}", end(1.9));
+    }
+
+    #[test]
+    fn la_loma_desvia_hacia_afuera_y_el_hoyo_hacia_adentro() {
+        let side = |h| {
+            let mut w = hill(h);
+            w.balls[0].pos.y = 0.15;
+            w.shoot(0, DVec2::X, 2.0, 0.0, 0.4);
+            let mut ev = vec![];
+            while w.balls[0].pos.x < 0.4 {
+                w.step(&mut ev);
+            }
+            w.balls[0].vel.y
+        };
+        assert!(side(0.03) > 0.1 && side(-0.03) < -0.1);
+    }
+
+    #[test]
+    fn el_hoyo_atrapa_un_tiro_debil() {
+        let mut w = hill(-0.04);
+        w.shoot(0, DVec2::X, 1.0, 0.0, 0.4);
+        run(&mut w);
+        assert!(w.balls[0].pos.length() < 0.15, "{}", w.balls[0].pos);
+    }
+
+    #[test]
+    fn varias_bolas_en_un_hoyo_se_quedan_quietas() {
+        for k in 0..40 {
+            let mut w = hill(-0.04);
+            for i in 0..3 {
+                let a = i as f64 * 2.1 + k as f64 * 0.16;
+                w.balls.push(Ball::at(DVec2::from_angle(a) * (0.08 + 0.004 * k as f64)));
+            }
+            w.shoot(0, dvec2(1.0, 0.002 * k as f64), 1.6, 0.0, 0.0);
+            run(&mut w);
+        }
+    }
+
+    #[test]
+    fn la_pendiente_es_la_derivada_de_la_altura() {
+        let (min, max) = (dvec2(-0.3, -0.2), dvec2(0.3, 0.4));
+        let t = Table {
+            reliefs: vec![
+                Relief::Bump { c: dvec2(0.1, 0.0), radii: dvec2(0.4, 0.3), h: -0.03 },
+                Relief::Mesa { min, max, ramp: 0.15, h: 0.03 },
+            ],
+            ..Default::default()
+        };
+        for k in 0..400 {
+            let p = dvec2((k % 20) as f64 * 0.04 - 0.39, (k / 20) as f64 * 0.04 - 0.37);
+            let (e, g) = (1e-6, t.ground(p).1);
+            let d = |v: DVec2| (t.ground(p + v * e).0 - t.ground(p - v * e).0) / (2.0 * e);
+            assert!((g - dvec2(d(DVec2::X), d(DVec2::Y))).length() < 1e-5, "{p}");
+        }
     }
 
     #[test]

@@ -22,6 +22,8 @@ pub enum Mesh {
     Tube,
     /// Aro plano de radio 1.
     Ring,
+    /// El terreno cargado con `set_terrain`.
+    Terrain,
 }
 const MESHES: usize = 5;
 
@@ -132,6 +134,7 @@ pub struct Renderer {
     shadow_view: wgpu::TextureView,
     vertices: wgpu::Buffer,
     ranges: [std::ops::Range<u32>; MESHES],
+    terrain: Option<(wgpu::Buffer, u32)>,
     instances: wgpu::Buffer,
     capacity: usize,
     color: wgpu::TextureView,
@@ -341,7 +344,7 @@ impl Renderer {
         let (color, depth) = targets(&device, &config);
         Ok(Renderer {
             surface, config, device, queue, main, shadow, globals, globals_group, maps_group,
-            shadow_view, vertices, ranges, instances, capacity, color, depth,
+            shadow_view, vertices, ranges, terrain: None, instances, capacity, color, depth,
         })
     }
 
@@ -349,6 +352,18 @@ impl Renderer {
         (self.config.width, self.config.height) = (w.max(1), h.max(1));
         self.surface.configure(&self.device, &self.config);
         (self.color, self.depth) = targets(&self.device, &self.config);
+    }
+
+    /// Carga una malla propia: posición y normal de cada vértice, en triángulos.
+    pub fn set_terrain(&mut self, data: &[Vertex]) {
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: size_of_val(data) as u64,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        self.queue.write_buffer(&buffer, 0, cast_slice(data));
+        self.terrain = Some((buffer, data.len() as u32));
     }
 
     pub fn aspect(&self) -> f32 {
@@ -459,7 +474,14 @@ impl Renderer {
     fn run(&self, pass: &mut wgpu::RenderPass, mesh: usize, range: &std::ops::Range<u32>) {
         let from = range.start as u64 * size_of::<Instance>() as u64;
         pass.set_vertex_buffer(1, self.instances.slice(from..));
-        pass.draw(self.ranges[mesh].clone(), 0..range.end - range.start);
+        let count = 0..range.end - range.start;
+        if mesh < MESHES {
+            pass.draw(self.ranges[mesh].clone(), count);
+        } else if let Some((buffer, n)) = &self.terrain {
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.draw(0..*n, count);
+            pass.set_vertex_buffer(0, self.vertices.slice(..));
+        }
     }
 }
 
@@ -489,7 +511,8 @@ fn targets(
     (make(config.format), make(DEPTH))
 }
 
-type Vertex = [[f32; 3]; 2];
+/// Posición y normal.
+pub type Vertex = [[f32; 3]; 2];
 
 /// Genera todas las mallas en un solo búfer.
 fn meshes() -> (Vec<Vertex>, [std::ops::Range<u32>; MESHES]) {

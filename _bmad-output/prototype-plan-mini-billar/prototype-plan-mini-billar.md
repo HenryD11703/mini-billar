@@ -64,6 +64,15 @@ Cada peligro hace una sola cosa, para que el jugador pueda anticiparla. Todos ti
 - El hielo le da a cada bola 1.6 m/s como máximo por tiro, para que no rebote sin fin.
 - Los postes y las ráfagas siguen moviéndose mientras se apunta: elegir el momento es parte del tiro.
 
+## Desniveles
+
+- **Loma:** desvía hacia afuera. Un tiro débil regresa; uno fuerte la pasa.
+- **Hoyo:** desvía hacia el centro y atrapa la bola si va despacio.
+- **Meseta:** zona alta y plana con rampas en los cuatro lados.
+- La bola siempre va pegada al paño: todavía no hay saltos.
+- Todo desnivel llega a cero antes de paredes y troneras.
+- En pantalla, lo alto se ve claro con curvas blancas y lo hondo oscuro con curvas negras.
+
 ## Niveles
 
 1. Paño limpio: aprender a tirar.
@@ -72,17 +81,20 @@ Cada peligro hace una sola cosa, para que el jugador pueda anticiparla. Todos ti
 4. El derrame: aceite.
 5. El río: agua que lleva a la tronera.
 6. Ventarrón: ráfagas y un poste que va y viene.
-7. El molino: todo junto.
+7. La loma.
+8. Los hoyos.
+9. La meseta.
+10. El molino: todos los peligros juntos, sin desniveles.
 
 ## Construcción
 
-Esto es un prototipo. Las físicas se ajustaron con una vista 2D; ahora la principal es 3D y la 2D queda de respaldo. Faltan a propósito rampas, multijugador, menús y arte final. Revisión: `quick`.
+Esto es un prototipo. Las físicas se ajustaron con una vista 2D; ahora la principal es 3D y la 2D queda de respaldo. Faltan a propósito saltos, multijugador, menús y arte final. Revisión: `quick`.
 
 ## Validación
 
 - Pruebas automáticas de físicas: choques, rodado, que ninguna bola se salga y que el mismo tiro dé siempre el mismo resultado.
 - Un buscador de tiros confirma que cada nivel se puede terminar.
-- Henry juega los siete niveles y dice qué se siente mal.
+- Henry juega los diez niveles y dice qué se siente mal.
 
 **Primera prueba (29 de diciembre):** la fuerza estaba bien. El agua casi no se notaba, faltaba definir qué hace cada peligro, los obstáculos eran muy sencillos y la blanca seguía como en hielo. Se subió la resistencia del paño de 0.012 a 0.04: con 70% de fuerza, la blanca pasó de rodar 1.60 m a 0.94 m después de chocar.
 
@@ -92,6 +104,6 @@ Esto es un prototipo. Las físicas se ajustaron con una vista 2D; ahora la princ
 
 ## Después del prototipo
 
-1. Rampas y desniveles, que necesitan físicas con altura.
+1. Saltos, si los desniveles convencen.
 2. Más niveles.
 3. Versión de escritorio.
