@@ -18,12 +18,15 @@ const WHITE: u32 = 0xfffaf0;
 /// Ancho del marco alrededor del área de juego.
 const RIM: f32 = 0.1;
 const FALL: f32 = 0.35;
+const TALL: f64 = 1.9;
 
 #[derive(Clone, Copy)]
 pub struct Aim {
     pub dir: DVec2,
-    /// De 0 a 1.
-    pub power: f64,
+    /// Cuánto se jaló el taco, de 0 a 1.
+    pub pull: f64,
+    pub side: f64,
+    pub top: f64,
 }
 
 /// Vista ya calculada para un cuadro.
@@ -212,7 +215,7 @@ impl Scene {
         let n = (size / cell).ceil();
         let vertex = |i: f64, j: f64| {
             let p = DVec2::new(i, j) / n * size - over;
-            let (y, g) = table.ground(p);
+            let (y, g) = ground(table, p);
             [[p.x as f32, y as f32, p.y as f32], normal(g).to_array()]
         };
         let mut out = vec![];
@@ -277,7 +280,7 @@ impl Scene {
         let shiny = Material::Plain { gloss: 0.6 };
         for p in &table.posts {
             let (c, r) = (p.c.as_vec2(), p.r as f32);
-            let y = table.ground(p.c).0 as f32;
+            let y = ground(table, p.c).0 as f32;
             pillar(&mut f, c, -0.03, 0.096 + y, r, shiny, rgb(INK));
             pillar(&mut f, c, 0.066 + y, 0.006, r * 0.6, shiny, rgb(SUN));
         }
@@ -303,7 +306,7 @@ impl Scene {
             let q = b.rot.as_quat();
             // Cambiar de ejes refleja el espacio, por eso el giro cambia de signo.
             let q = Quat::from_xyzw(-q.x, -q.z, -q.y, q.w);
-            ball(&mut f, i, b.pos.as_vec2(), r + table.ground(b.pos).0 as f32, q);
+            ball(&mut f, i, b.pos.as_vec2(), r + ground(table, b.pos).0 as f32, q);
         }
         for &(i, t, from, to) in &self.falling {
             let k = (t / FALL).min(1.0);
@@ -315,7 +318,7 @@ impl Scene {
             let pulse = 1.55 + 0.12 * (self.time * 4.0).sin();
             ring(&mut f, table, world.balls[t].pos.as_vec2(), r * pulse, rgb(SUN));
         }
-        if let Some(aim) = aim.filter(|a| a.power > 0.0 && game.ready()) {
+        if let Some(aim) = aim.filter(|a| a.pull > 0.0 && game.ready()) {
             self.aim(&mut f, game, aim);
         }
         f
@@ -323,26 +326,35 @@ impl Scene {
 
     fn aim(&self, f: &mut Frame, game: &Game, aim: Aim) {
         let (from, d, r) = (game.world.balls[0].pos.as_vec2(), aim.dir.as_vec2(), R as f32);
-        let (dist, hit) = game.world.ray(0, aim.dir);
-        let ghost = from + d * dist as f32;
-        let mut s = r + 0.025;
         let table = &game.world.table;
-        while s < dist as f32 - r {
-            dot(f, table, from + d * s, 0.0045);
-            s += 0.032;
+        let guide = game.preview(aim.dir, game::strength(aim.pull), aim.side, aim.top);
+        let total: f64 = guide.path.windows(2).map(|w| w[0].distance(w[1])).sum();
+        // Puntos a distancia pareja; si la guía se corta, se van achicando.
+        let end = if guide.hit.is_some() { total - R } else { total };
+        let (mut gone, mut next) = (0.0, R + 0.025);
+        for w in guide.path.windows(2) {
+            let step = w[0].distance(w[1]);
+            while step > 0.0 && next <= gone + step && next < end {
+                let left = ((total - next) / 0.22).min(1.0) as f32;
+                let size = if guide.cut { 0.0018 + 0.0032 * left } else { 0.005 };
+                dot(f, table, w[0].lerp(w[1], (next - gone) / step).as_vec2(), size);
+                next += 0.03;
+            }
+            gone += step;
         }
-        ring(f, table, ghost, r, rgb(WHITE));
-        if let Some(i) = hit {
-            let p = game.world.balls[i].pos.as_vec2();
-            let n = (p - ghost).normalize_or_zero();
-            for k in 0..14 {
-                dot(f, table, p + n * (r * 1.3 + k as f32 * 0.0075), 0.0032);
+        if let Some(hit) = guide.hit {
+            ring(f, table, hit.at.as_vec2(), r, rgb(WHITE));
+            if let Some((i, dir)) = hit.ball {
+                let (p, n) = (game.world.balls[i].pos.as_vec2(), dir.as_vec2());
+                for k in 0..14 {
+                    dot(f, table, p + n * (r * 1.3 + k as f32 * 0.0075), 0.0032);
+                }
             }
         }
-        let tip = from - d * (r + 0.012 + aim.power as f32 * 0.13);
+        let tip = from - d * (r + 0.012 + aim.pull as f32 * 0.13);
         let axis = vec3(-d.x, 0.13, -d.y).normalize();
         let turn = Quat::from_rotation_arc(Vec3::Y, axis);
-        let base = vec3(tip.x, r + table.ground(game.world.balls[0].pos).0 as f32, tip.y);
+        let base = vec3(tip.x, r + ground(table, game.world.balls[0].pos).0 as f32, tip.y);
         let mut part = |a: f32, b: f32, rad: f32, color| {
             let m = Mat4::from_scale_rotation_translation(vec3(rad, b - a, rad), turn, base + axis * a);
             f.add(Mesh::Cylinder, Material::Plain { gloss: 0.5 }, color, m);
@@ -430,13 +442,19 @@ fn pillar(f: &mut Frame, c: Vec2, y: f32, tall: f32, r: f32, m: Material, color:
 fn disc(f: &mut Frame, c: Vec2, y: f32, r: f32, color: Vec4) {
     pillar(f, c, y, 0.0005, r, Material::Unlit, color);
 }
+/// Altura y pendiente como se dibujan: exageradas para que se noten.
+/// La física usa las reales; aquí todo lo que se apoya en el paño sube igual.
+fn ground(table: &Table, p: DVec2) -> (f64, DVec2) {
+    let (y, slope) = table.ground(p);
+    (y * TALL, slope * TALL)
+}
 /// Normal del paño a partir de su pendiente.
 fn normal(slope: DVec2) -> Vec3 {
     vec3(-slope.x as f32, 1.0, -slope.y as f32).normalize()
 }
 /// Marca plana apoyada en el paño, inclinada como él.
 fn decal(f: &mut Frame, table: &Table, mesh: Mesh, c: Vec2, r: f32, color: Vec4) {
-    let (y, slope) = table.ground(c.as_dvec2());
+    let (y, slope) = ground(table, c.as_dvec2());
     let n = normal(slope);
     let at = vec3(c.x, y as f32, c.y) + n * 0.003;
     let turn = Quat::from_rotation_arc(Vec3::Y, n);

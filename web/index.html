@@ -106,7 +106,7 @@ let from=null;
 const start=e=>{ac??=new(window.AudioContext||webkitAudioContext)();ac.resume();if(!app.ready())return;from=[e.clientX,e.clientY];aim={d:[0,-1],p:0}};
 const pull=e=>{if(!from)return;const x=from[0]-e.clientX,y=from[1]-e.clientY,n=Math.hypot(x,y);
   aim=n<14?{d:[0,-1],p:0}:{d:on3?v3.aim(app,x,y):[x/n,y/n],p:Math.min(1,(n-14)/Math.min(190,innerHeight*.28))}};
-const fire=()=>{if(from&&aim.p>0){const p=aim.p;if(app.shoot(aim.d[0],aim.d[1],.03+.97*p*p,spin[0],spin[1])){snd(300,1+p*3,.06);say('');hud()}}from=aim=null};
+const fire=()=>{if(from&&aim.p>0){const p=aim.p;if(app.shoot(aim.d[0],aim.d[1],p,spin[0],spin[1])){snd(300,1+p*3,.06);say('');hud()}}from=aim=null};
 // Un dedo tira. Dos dedos, o el botón derecho del ratón, mueven la cámara.
 const pts=new Map();let cam=null;
 const grip=()=>{const[a,b]=[...pts.values()];return b?{x:(a[0]+b[0])/2,y:(a[1]+b[1])/2,d:Math.hypot(a[0]-b[0],a[1]-b[1]),a:Math.atan2(b[1]-a[1],b[0]-a[0])}:{x:a[0],y:a[1],d:1,a:0}};
@@ -139,7 +139,7 @@ function frame(ms){const dt=Math.min(.1,(ms-last)/1000);last=ms;time+=dt;frameDt
   // Si el teléfono no llega a unos 35 cuadros por segundo, baja la resolución.
   if(on3&&!document.hidden){slow=dt>.029?slow+1:Math.max(0,slow-.5);if(slow>45&&res>.5){res*=.75;slow=0;size()}}
   const p=aim?.p||0;$('pw').hidden=!p;if(p){const b=$('pw').firstChild;b.style.width=p*100+'%';b.style.background=p>.75?'var(--red)':''}
-  if(on3)v3.draw(app,dt,calm,...(aim?.d||[0,-1]),p);else draw();requestAnimationFrame(frame)}
+  if(on3)v3.draw(app,dt,calm,...(aim?.d||[0,-1]),p,...spin);else draw();requestAnimationFrame(frame)}
 addEventListener('resize',()=>L&&size());
 try{wasm_bindgen.initSync({module:Uint8Array.from(atob(MINI_BILLAR_WASM),c=>c.charCodeAt(0))});drawSpin();load(Math.min(2,store.get()));requestAnimationFrame(t=>{last=t;frame(t)});start3d();window.__app=()=>app}
 catch(e){say('No se pudo cargar el juego: '+e.message,1e9)}

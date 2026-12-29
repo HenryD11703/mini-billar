@@ -237,6 +237,25 @@ pub struct World {
     pub time: f64,
 }
 
+/// Recorrido que tendría un tiro, para la guía.
+#[derive(Clone, Debug, Default)]
+pub struct Preview {
+    /// Un punto por paso.
+    pub path: Vec<DVec2>,
+    /// Lo primero que toca. `None` si se detiene, cae o la guía se corta antes.
+    pub hit: Option<Touch>,
+    /// La guía se cortó: el tiro sigue, pero ya no se muestra.
+    pub cut: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Touch {
+    /// Centro de la bola al tocar.
+    pub at: DVec2,
+    /// Bola tocada y hacia dónde sale.
+    pub ball: Option<(usize, DVec2)>,
+}
+
 #[derive(Clone, Copy)]
 enum Hit {
     Balls(usize, usize),
@@ -279,6 +298,55 @@ impl World {
         let b = &mut self.balls[i];
         b.vel = d * speed;
         b.spin = DVec3::new(-d.y * off.y * w, d.x * off.y * w, -off.x * w);
+    }
+
+    /// Simula un tiro hasta el primer choque. Si el tiro se curva, la guía termina
+    /// `curve` metros después de que empieza a desviarse.
+    pub fn preview(&self, i: usize, dir: DVec2, speed: f64, side: f64, top: f64, curve: f64) -> Preview {
+        let mut w = self.clone();
+        let (from, d) = (self.balls[i].pos, dir.normalize_or_zero());
+        w.shoot(i, dir, speed, side, top);
+        let mut out = Preview { path: vec![from], ..Default::default() };
+        let (mut events, mut bent, mut far) = (vec![], 0.0, 0.0f64);
+        for _ in 0..240 * 8 {
+            let before = w.balls[i].pos;
+            w.step(&mut events);
+            let b = w.balls[i];
+            match events.first() {
+                Some(Event::Balls { a, b: j, .. }) => {
+                    let other = if *a == i { *j } else { *a };
+                    let out_dir = w.balls[other].vel.normalize_or(d);
+                    let at = self.balls[other].pos - out_dir * 2.0 * R;
+                    out.path.push(at);
+                    out.hit = Some(Touch { at, ball: Some((other, out_dir)) });
+                    break;
+                }
+                Some(Event::Cushion { .. }) => {
+                    out.path.push(b.pos);
+                    out.hit = Some(Touch { at: b.pos, ball: None });
+                    break;
+                }
+                Some(Event::Pocketed { .. }) => {
+                    out.path.push(b.pos);
+                    break;
+                }
+                None => {}
+            }
+            out.path.push(b.pos);
+            let ahead = (b.pos - from).dot(d);
+            if bent > 0.0 || (b.pos - from).perp_dot(d).abs() > 0.004 || ahead < far - 0.002 {
+                bent += b.pos.distance(before);
+            }
+            far = far.max(ahead);
+            if bent > curve {
+                out.cut = true;
+                break;
+            }
+            if !b.moving() {
+                break;
+            }
+        }
+        out
     }
 
     /// Avanza un paso fijo `DT`.
@@ -672,6 +740,31 @@ mod tests {
         w.shoot(0, DVec2::X, 1.0, 0.0, 0.4);
         run(&mut w);
         assert!(w.balls[0].pos.length() < 0.15, "{}", w.balls[0].pos);
+    }
+
+    #[test]
+    fn la_guia_coincide_con_el_tiro() {
+        let mut w = hill(0.03);
+        w.balls[0].pos.y = 0.1;
+        let p = w.preview(0, DVec2::X, 2.0, 0.0, 0.0, 0.3);
+        assert!(p.cut && p.hit.is_none());
+        w.shoot(0, DVec2::X, 2.0, 0.0, 0.0);
+        let mut ev = vec![];
+        for q in &p.path {
+            assert!(w.balls[0].pos.distance(*q) < 1e-9);
+            w.step(&mut ev);
+        }
+
+        // En plano llega completa hasta la bola y dice hacia dónde sale.
+        let mut w = open(&[DVec2::ZERO, dvec2(1.2, R)]);
+        let p = w.preview(0, DVec2::X, 3.0, 0.0, 0.0, 0.3);
+        let (_, dir) = p.hit.unwrap().ball.unwrap();
+        w.shoot(0, DVec2::X, 3.0, 0.0, 0.0);
+        while ev.is_empty() {
+            w.step(&mut ev);
+        }
+        assert!(!p.cut && w.balls[1].vel.normalize().dot(dir) > 0.9999);
+        assert!((p.hit.unwrap().at.x - (1.2 - 3f64.sqrt() * R)).abs() < 0.004);
     }
 
     #[test]

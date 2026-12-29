@@ -180,14 +180,17 @@ fn cloth(p: vec2f) -> Mat {
         let m = cloth(p);
         c = m.color;
         gloss = m.gloss;
-        // Lo alto se ve más claro y lo hondo más oscuro, con curvas de nivel cada 6 mm:
-        // blancas al subir, negras al bajar. La luz exagera la inclinación para que se note.
+        // Lo alto se tiñe de dorado y lo hondo de azul oscuro. Las curvas de nivel
+        // corren cuesta abajo: salen de las lomas y entran en los hoyos.
         let y = o.world.y;
-        c *= 1.0 + clamp(y * 20.0, -0.5, 0.6);
+        let high = smoothstep(0.0, 0.06, y);
+        let low = smoothstep(0.0, 0.045, -y);
+        c = mix(c, c * 0.35 + vec3f(0.62, 0.50, 0.12), high * 0.8);
+        c = mix(c, c * 0.25 + vec3f(0.012, 0.012, 0.075), low * 0.9);
         let tilt = length(n.xz);
-        let line = abs(fract(y / 0.006 + 0.5) - 0.5) * 0.006 / max(tilt, 0.02);
-        c = mix(c, select(vec3f(0.0, 0.03, 0.05), vec3f(0.8, 0.97, 1.0), y > 0.0), smoothstep(0.0024, 0.0010, line) * smoothstep(0.03, 0.07, tilt) * 0.42);
-        n = normalize(vec3f(n.x * 3.5, n.y, n.z * 3.5) + m.n - vec3f(0.0, 1.0, 0.0));
+        let line = abs(fract(y / 0.0125 + g.info.x * 0.45) - 0.5) * 0.0125 / max(tilt, 0.02);
+        c = mix(c, select(vec3f(0.30, 0.55, 0.95), vec3f(1.0, 0.98, 0.85), y > 0.0), smoothstep(0.0034, 0.0016, line) * smoothstep(0.04, 0.14, tilt) * 0.6);
+        n = normalize(vec3f(n.x * 2.4, n.y, n.z * 2.4) + m.n - vec3f(0.0, 1.0, 0.0));
     } else if (kind == 4) { // marco a rayas
         let s = select(o.world.x, o.world.z, o.info.y > 0.5);
         let q = max(max(-p.x, p.x - g.table.x), max(-p.y, p.y - g.table.y));

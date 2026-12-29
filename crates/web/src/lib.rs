@@ -35,8 +35,9 @@ impl App {
         out
     }
 
-    pub fn shoot(&mut self, dx: f64, dy: f64, power: f64, side: f64, top: f64) -> bool {
-        self.game.shoot(dvec2(dx, dy), power, side, top)
+    /// `pull`: cuánto se jaló el taco, de 0 a 1.
+    pub fn shoot(&mut self, dx: f64, dy: f64, pull: f64, side: f64, top: f64) -> bool {
+        self.game.shoot(dvec2(dx, dy), game::strength(pull), side, top)
     }
 
     /// x, y y en mesa (0 o 1) de cada bola.
@@ -162,12 +163,13 @@ impl View3d {
     }
 
     /// `calm`: la cámara salta a su lugar en vez de deslizarse.
-    pub fn draw(&mut self, app: &App, dt: f32, calm: bool, dx: f64, dy: f64, power: f64) {
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw(&mut self, app: &App, dt: f32, calm: bool, dx: f64, dy: f64, pull: f64, side: f64, top: f64) {
         self.camera = self.rig.update(&app.game, self.renderer.aspect(), if calm { 10.0 } else { dt });
         if let Some(mesh) = self.scene.terrain(&app.game) {
             self.renderer.set_terrain(&mesh);
         }
-        let aim = view::Aim { dir: dvec2(dx, dy), power };
+        let aim = view::Aim { dir: dvec2(dx, dy), pull, side, top };
         let frame = self.scene.frame(&app.game, &self.camera, Some(aim), dt);
         self.renderer.draw(&frame);
     }

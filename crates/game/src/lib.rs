@@ -1,11 +1,19 @@
 //! Reglas: meter las bolas en orden con la menor cantidad de tiros.
 use glam::DVec2;
-use physics::{Ball, DT, Event, R, World};
+use physics::{Ball, DT, Event, Preview, R, World};
 
 pub mod levels;
 pub use levels::{Built, Kind, LEVELS, Level};
 
 pub const MAX_SPEED: f64 = 5.0;
+/// Cuánto de la curva enseña la guía de tiro, en metros. Más es más fácil.
+pub const GUIDE_CURVE: f64 = 0.35;
+
+/// Fuerza del tiro según cuánto se jaló el taco, de 0 a 1. Suave al principio
+/// para afinar los tiros cortos.
+pub fn strength(pull: f64) -> f64 {
+    0.03 + 0.97 * pull.clamp(0.0, 1.0).powi(2)
+}
 
 #[derive(Clone)]
 pub struct Game {
@@ -73,6 +81,11 @@ impl Game {
         self.waited = 0.0;
         self.world.shoot(0, dir, power.min(1.0) * MAX_SPEED, side, top);
         true
+    }
+
+    /// Guía de tiro con la fuerza y el efecto elegidos.
+    pub fn preview(&self, dir: DVec2, power: f64, side: f64, top: f64) -> Preview {
+        self.world.preview(0, dir, power.min(1.0) * MAX_SPEED, side, top, GUIDE_CURVE)
     }
 
     pub fn step(&mut self) -> Report {

@@ -25,6 +25,7 @@ Un juego que mezcla billar y minigolf, hecho en Rust con motor de físicas y mot
 - La primera versión lleva arena, aceite, agua y viento. Después se agregó hielo.
 - El hielo acelera y el aceite desvía.
 - El jugador puede mover la cámara.
+- La línea de tiro enseña el inicio de la curva, no todo el recorrido.
 - El motor de físicas y el motor 3D son propios.
 
 ## Reglas [SUPUESTO: ajustables al probar]
@@ -71,7 +72,12 @@ Cada peligro hace una sola cosa, para que el jugador pueda anticiparla. Todos ti
 - **Meseta:** zona alta y plana con rampas en los cuatro lados.
 - La bola siempre va pegada al paño: todavía no hay saltos.
 - Todo desnivel llega a cero antes de paredes y troneras.
-- En pantalla, lo alto se ve claro con curvas blancas y lo hondo oscuro con curvas negras.
+- En pantalla, lo alto es dorado y lo hondo azul oscuro. Las líneas corren cuesta abajo: salen de las lomas y entran en los hoyos.
+
+## Línea de tiro
+
+- Usa la fuerza y el efecto elegidos, y llega hasta el primer choque.
+- Si el tiro se curva, termina 35 cm después de empezar a desviarse. Se ajusta con `GUIDE_CURVE`: más es más fácil.
 
 ## Niveles
 
@@ -101,6 +107,8 @@ Esto es un prototipo. Las físicas se ajustaron con una vista 2D; ahora la princ
 **Segunda prueba (29 de diciembre):** la blanca ya se siente bien y todos los niveles fueron divertidos. El aceite pasó a desviar y su aceleración se movió a un peligro nuevo, el hielo.
 
 **Tercera prueba (29 de diciembre):** el 3D va fluido en el teléfono de Henry y se apunta bien. Pidió poder mover la cámara y manchas de aceite más pequeñas y menos feas. Las manchas se redujeron y curvan más por centímetro, para que sigan pesando en el tiro.
+
+**Cuarta prueba (29 de diciembre):** las pendientes empujan lo justo, pero casi no se veían. Se les puso color y líneas en movimiento, y se dibujan 1.9 veces más altas sin cambiar la física. También pidió que la línea de tiro mostrara la curva.
 
 ## Después del prototipo
 

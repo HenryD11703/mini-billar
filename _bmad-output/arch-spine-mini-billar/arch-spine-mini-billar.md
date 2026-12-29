@@ -70,7 +70,12 @@ flowchart LR
 ### AD-8: El desnivel es una altura sobre el plano
 - **Aplica a:** `physics`, `view`
 - **Evita:** que lo que se dibuja y lo que se calcula no coincidan.
-- **Regla:** `Table::ground` da altura y pendiente, y es la única fuente para la física y la malla. Los choques se resuelven en el plano; vale mientras la pendiente sea menor a 0.35.
+- **Regla:** `Table::ground` da altura y pendiente, y es la única fuente para la física y la malla. `view` lo exagera con `TALL` y todo lo que se apoya en el paño usa la misma exageración. Los choques se resuelven en el plano; vale mientras la pendiente sea menor a 0.35.
+
+### AD-9: La guía de tiro es una simulación
+- **Aplica a:** `physics`, `game`, `view`
+- **Evita:** una guía que mienta cuando se agregue un peligro.
+- **Regla:** `World::preview` copia la mesa y corre los mismos pasos que el tiro. No hay fórmulas aparte.
 
 ## Convenciones
 
