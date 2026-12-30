@@ -36,6 +36,12 @@ Un juego que mezcla billar y minigolf, hecho en Rust con motor de físicas y mot
 - Una bola que cae en un hueco vuelve a su lugar y suma 1 tiro.
 - El nivel termina al meter la última bola.
 
+## Menú y progreso
+
+- El juego abre en un menú con una miniatura de cada mesa. Todos los niveles están abiertos desde el inicio.
+- **Estrellas:** 3 bajo par, 2 en el par, 1 por terminar.
+- Se guarda el mejor puntaje de cada nivel en el navegador y, dentro de Claude, también en la cuenta de quien juega. Al juntar dos dispositivos gana el puntaje menor.
+
 ## Plataforma y tecnología
 
 - Rust, en un workspace por capas; ver `arch-spine-mini-billar.md`.
@@ -106,7 +112,7 @@ Cada peligro hace una sola cosa, para que el jugador pueda anticiparla. Todos ti
 
 ## Construcción
 
-Esto es un prototipo. Las físicas se ajustaron con una vista 2D; ahora la principal es 3D y la 2D queda de respaldo. Faltan a propósito multijugador, menús y arte final. Revisión: `quick`.
+Esto es un prototipo. Las físicas se ajustaron con una vista 2D; ahora la principal es 3D y la 2D queda de respaldo. Faltan a propósito multijugador y arte final. Revisión: `quick`.
 
 ## Validación
 
@@ -122,8 +128,9 @@ Esto es un prototipo. Las físicas se ajustaron con una vista 2D; ahora la princ
 
 **Cuarta prueba (29 de diciembre):** las pendientes empujan lo justo, pero casi no se veían. Se les puso color y líneas en movimiento, y se dibujan 1.9 veces más altas sin cambiar la física. También pidió que la línea de tiro mostrara la curva.
 
+**Quinta prueba (30 de diciembre):** todo bien con los saltos.
+
 ## Después del prototipo
 
-1. Ajustar los saltos con lo que diga Henry.
-2. Menú, puntajes guardados y más niveles.
-3. Versión de escritorio.
+1. Más niveles.
+2. Versión de escritorio.

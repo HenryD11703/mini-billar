@@ -51,6 +51,8 @@ pub struct Built {
 }
 
 pub struct Level {
+    /// Con esto se guardan los récords: no cambia aunque el nivel cambie de lugar o nombre.
+    pub id: &'static str,
     pub name: &'static str,
     pub hint: &'static str,
     pub par: u32,
@@ -58,19 +60,19 @@ pub struct Level {
 }
 
 pub const LEVELS: [Level; 13] = [
-    Level { name: "Paño limpio", hint: "Un dedo: tira hacia atrás y suelta. Dos dedos: cámara", par: 4, build: clean },
-    Level { name: "La trampa", hint: "La arena frena la bola: pégale más fuerte", par: 5, build: sand },
-    Level { name: "La pista", hint: "El hielo acelera la bola: pégale suave", par: 5, build: ice },
-    Level { name: "El derrame", hint: "El aceite curva la bola hacia donde gira", par: 5, build: oil },
-    Level { name: "El río", hint: "El agua arrastra la bola hacia la tronera", par: 5, build: river },
-    Level { name: "Ventarrón", hint: "Viento por ráfagas: espera la calma", par: 6, build: gale },
-    Level { name: "La loma", hint: "La loma desvía: pásala con fuerza o rodéala", par: 6, build: hill },
-    Level { name: "Los hoyos", hint: "Los hoyos atrapan la bola si va despacio", par: 6, build: hollows },
-    Level { name: "La meseta", hint: "Sube la rampa sin pasarte del otro lado", par: 6, build: mesa },
-    Level { name: "El salto", hint: "Sube la rampa con fuerza y salta el hueco", par: 7, build: leap },
-    Level { name: "La cerca", hint: "Sáltala o busca el paso de la derecha", par: 6, build: fence },
-    Level { name: "El barranco", hint: "Salta por el centro o rodéalo con cuidado", par: 7, build: gorge },
-    Level { name: "El molino", hint: "Solo chocan las puntas del molino", par: 7, build: mill },
+    Level { id: "clean", name: "Paño limpio", hint: "Un dedo: tira hacia atrás y suelta. Dos dedos: cámara", par: 4, build: clean },
+    Level { id: "sand", name: "La trampa", hint: "La arena frena la bola: pégale más fuerte", par: 5, build: sand },
+    Level { id: "ice", name: "La pista", hint: "El hielo acelera la bola: pégale suave", par: 5, build: ice },
+    Level { id: "oil", name: "El derrame", hint: "El aceite curva la bola hacia donde gira", par: 5, build: oil },
+    Level { id: "river", name: "El río", hint: "El agua arrastra la bola hacia la tronera", par: 5, build: river },
+    Level { id: "gale", name: "Ventarrón", hint: "Viento por ráfagas: espera la calma", par: 6, build: gale },
+    Level { id: "hill", name: "La loma", hint: "La loma desvía: pásala con fuerza o rodéala", par: 6, build: hill },
+    Level { id: "hollows", name: "Los hoyos", hint: "Los hoyos atrapan la bola si va despacio", par: 6, build: hollows },
+    Level { id: "mesa", name: "La meseta", hint: "Sube la rampa sin pasarte del otro lado", par: 6, build: mesa },
+    Level { id: "leap", name: "El salto", hint: "Sube la rampa con fuerza y salta el hueco", par: 7, build: leap },
+    Level { id: "fence", name: "La cerca", hint: "Sáltala o busca el paso de la derecha", par: 6, build: fence },
+    Level { id: "gorge", name: "El barranco", hint: "Salta por el centro o rodéalo con cuidado", par: 7, build: gorge },
+    Level { id: "mill", name: "El molino", hint: "Solo chocan las puntas del molino", par: 7, build: mill },
 ];
 
 const W: f64 = 1.0;

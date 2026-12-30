@@ -65,6 +65,11 @@ impl App {
         w.table.zones.iter().map(|z| z.surface.gust_at(w.time)).collect()
     }
 
+    /// Estrellas que da un puntaje en este nivel.
+    pub fn stars(&self, score: u32) -> u32 {
+        game::stars(score, LEVELS[self.game.level].par)
+    }
+
     pub fn ready(&self) -> bool {
         self.game.ready()
     }
@@ -135,8 +140,8 @@ impl App {
             })
             .collect();
         format!(
-            r#"{{"name":"{}","hint":"{}","movers":[{}],"reliefs":[{}],"pits":[{}],"par":{},"count":{},"w":{},"h":{},"walls":[{}],"posts":[{}],"pockets":[{}],"zones":[{zones}]}}"#,
-            l.name, l.hint, movers.join(","), reliefs.join(","), pits.join(","), l.par, LEVELS.len(), t.size.x, t.size.y, walls.join(","), circles(&t.posts), circles(&t.pockets)
+            r#"{{"id":"{}","name":"{}","hint":"{}","movers":[{}],"reliefs":[{}],"pits":[{}],"par":{},"count":{},"w":{},"h":{},"walls":[{}],"posts":[{}],"pockets":[{}],"zones":[{zones}]}}"#,
+            l.id, l.name, l.hint, movers.join(","), reliefs.join(","), pits.join(","), l.par, LEVELS.len(), t.size.x, t.size.y, walls.join(","), circles(&t.posts), circles(&t.pockets)
         )
     }
 }

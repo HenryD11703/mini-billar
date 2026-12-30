@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><title>Mini Billar</title>
-<meta name="claude:search" content="Mini Billar, prototipo jugable que mezcla billar y minigolf. Se arrastra hacia atrás para tirar la blanca y meter las bolas en orden con pocos tiros, en trece mesas con saltos, huecos, lomas, hoyos, arena, hielo, aceite, agua, viento y postes que se mueven. Vista 3D con luces y sombras, y otra 2D desde arriba.">
+<meta name="claude:search" content="Mini Billar, prototipo jugable que mezcla billar y minigolf. Se arrastra hacia atrás para tirar la blanca y meter las bolas en orden con pocos tiros, en trece mesas con saltos, huecos, lomas, hoyos, arena, hielo, aceite, agua, viento y postes que se mueven. Tiene menú de niveles, estrellas según el par y récords guardados. Vista 3D con luces y sombras.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
 <style>
@@ -12,7 +12,7 @@ button{border:0;border-radius:12px;background:var(--ink);color:var(--white);font
 button:focus-visible,canvas:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 header,footer{width:100%;max-width:520px;padding:8px 12px;display:flex;align-items:center;gap:8px;justify-content:space-between}
-h1{font-size:24px;line-height:1.05;margin:0}
+h1{font-size:22px;line-height:1.05;margin:0}
 .big{font-size:24px;line-height:1}
 .stat{text-align:center;font-size:13px}
 .stats{display:flex;gap:14px;flex:none}
@@ -24,29 +24,83 @@ main{position:relative;flex:1;min-height:0;width:100%;display:grid;place-items:c
 #win>div{background:var(--white);border-radius:20px;padding:22px 26px;display:grid;gap:12px;justify-items:center}
 [hidden]{display:none!important}
 #spin{touch-action:none;width:54px;height:54px;flex:none;cursor:pointer}
-.lv span{flex:none;font-size:17px}.lv{display:flex;gap:6px;flex:none;align-items:center}.lv button{width:40px;padding:0;background:#0000;color:var(--ink);border:2px solid var(--ink)}
+#menu{position:fixed;inset:0;z-index:2;background:var(--sun);overflow-y:auto;overscroll-behavior:contain}
+.in{max-width:720px;margin:auto;padding:26px 16px 32px;display:grid;gap:18px}
+#menu h1{font-size:52px}
+.top{display:flex;justify-content:space-between;align-items:end;gap:12px}
+.tot{flex:none;display:flex;align-items:center;gap:6px;font-size:22px}
+#go{background:var(--red);font-size:22px;min-height:56px;border-radius:16px;text-align:left;padding:8px 18px}#go small{font:700 14px Nunito,sans-serif;display:block}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:18px 12px}
+.card{background:none;color:var(--ink);padding:0;min-height:0;border-radius:14px;display:grid;gap:4px;justify-items:center;align-content:start;font-size:16px;line-height:1.1}
+.card img{width:100%;aspect-ratio:1.15/1.95;display:block;margin-bottom:4px;filter:drop-shadow(3px 4px 0 #0003)}
+.card small{font:700 13px Nunito,sans-serif}
+.st{display:inline-flex;gap:2px}.st svg{width:18px;height:18px;fill:#0000;stroke:var(--ink);stroke-width:2;stroke-linejoin:round}.st .on{fill:var(--red)}
+#wd2 svg{width:46px;height:46px}#wd2 .on{animation:pop .4s backwards}#wd2 .on:nth-child(2){animation-delay:.18s}#wd2 .on:nth-child(3){animation-delay:.36s}
+@keyframes pop{from{transform:scale(0) rotate(-60deg)}70%{transform:scale(1.25)}}
+.alt{background:#0000;color:var(--ink);border:2px solid var(--ink)}
+#wipe{justify-self:center;font:700 14px Nunito,sans-serif}
 label{flex:none;font-size:13px;line-height:1.2}
 </style></head><body>
-<header><h1 id="name">Mini Billar</h1><div class="stats"><div class="stat"><div class="big" id="tg">1</div>sigue</div><div class="stat"><div class="big" id="sc">0</div>tiros</div><div class="stat"><div class="big" id="par">4</div>par</div></div></header>
+<section id="menu" aria-label="Menú"><div class="in"><div class="top"><h1>Mini Billar</h1><div class="tot big"><span id="tot"></span><span class="st"><svg viewBox="0 0 24 24" aria-hidden="true" class="on"><path d="M12 2.5l2.9 6.2 6.8.8-5 4.6 1.3 6.7-6-3.4-6 3.4 1.3-6.7-5-4.6 6.8-.8z"/></svg></span></div></div>
+<button id="go">Cargando…</button><div id="grid"></div><button id="wipe" class="alt" hidden>Borrar mi progreso</button></div></section>
+<header><button id="mn" aria-label="Menú de niveles" style="padding:0;width:44px"><svg width="22" height="22" viewBox="0 0 22 22" fill="currentColor" aria-hidden="true" style="display:block;margin:auto"><path d="M2 2h7v7H2zM13 2h7v7h-7zM2 13h7v7H2zM13 13h7v7h-7z"/></svg></button><h1 id="name" style="flex:1"></h1><div class="stats"><div class="stat"><div class="big" id="tg">1</div>sigue</div><div class="stat"><div class="big" id="sc">0</div>tiros</div><div class="stat"><div class="big" id="par">4</div>par</div></div></header>
 <main><canvas id="t" tabindex="0" aria-label="Mesa de billar. Arrastra hacia atrás y suelta para tirar."></canvas>
 <canvas id="g" tabindex="0" aria-label="Mesa de billar en 3D. Arrastra hacia atrás y suelta para tirar." hidden></canvas>
 <div id="pw" hidden><i></i></div>
 <div id="msg" role="status">Arrastra hacia atrás y suelta para tirar</div>
-<div id="win" hidden><div><div class="big" id="wt" style="font-size:32px"></div><div id="wd"></div><button id="next"></button></div></div></main>
+<div id="win" hidden><div><div class="big" id="wt" style="font-size:32px"></div><div id="wd2" class="st"></div><div id="wd"></div><button id="next" style="width:100%;background:var(--red)"></button><div style="display:flex;gap:8px"><button id="again" class="alt">Repetir</button><button id="lvls" class="alt">Niveles</button></div></div></div></main>
 <footer><div style="display:flex;align-items:center;gap:6px;flex:none"><canvas id="spin" width="120" height="120" aria-label="Efecto: toca dónde pegarle a la blanca; doble toque para centrar"></canvas><label>Efecto</label></div><button id="vw" aria-label="Cambiar cámara" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h12v10H3zM15 11l6-3.5v9L15 13z"/></svg></button>
-<div class="lv"><button id="pv" aria-label="Nivel anterior">‹</button><span class="big" id="lv"></span><button id="nx" aria-label="Nivel siguiente">›</button></div><button id="re" aria-label="Reiniciar nivel" style="font-size:22px">↺</button></footer>
+<button id="re" aria-label="Reiniciar nivel" style="font-size:22px">↺</button></footer>
 <script src="mini_billar.js"></script>
 <script>{
-const $=i=>document.getElementById(i),cv=$('t'),g=cv.getContext('2d'),sp=$('spin'),sg=sp.getContext('2d');
+const $=i=>document.getElementById(i),cv=$('t'),sp=$('spin'),sg=sp.getContext('2d');
 const COL=['#fffaf0','#ffcb47','#2356c4','#d9381e','#6b3fa0','#f0842c','#23875a','#7c2530','#1b1b1f','#ffcb47'];
-let app,L,S=1,ox=0,oy=0,aim=null,spin=[0,0],lv=0,last=0,time=0,v3=null,on3=false,res=1,slow=0,note=0,fall=[],prev=[],ac,gusts=[],flowT={},frameDt=0;
+let g=cv.getContext('2d'),app,L,S=1,ox=0,oy=0,aim=null,spin=[0,0],lv=0,last=0,time=0,v3=null,on3=false,res=1,slow=0,note=0,fall=[],prev=[],ac,gusts=[],flowT={},frameDt=0;
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
-const store={get(){try{return +localStorage.getItem('mb-lv')||0}catch{return 0}},set(v){try{localStorage.setItem('mb-lv',v)}catch{}}};
 const X=x=>ox+x*S,Y=y=>oy+y*S;
 
-function load(n){lv=n;store.set(n);app?.free();app=new wasm_bindgen.App(n);L=JSON.parse(app.level());prev=[...app.balls()];v3?.reset();fall=[];aim=null;
-  $('name').textContent=L.name;$('par').textContent=L.par;$('win').hidden=true;
-  $('lv').textContent=`${n+1}/${L.count}`;say(L.hint,7);hud();size()}
+// Progreso: mejor puntaje por nivel. Se guarda en este navegador y, dentro de Claude,
+// también en la cuenta, para verlo en otros dispositivos.
+let save={best:{},last:'',reset:0},remote=null,writing=Promise.resolve();
+const clean=d=>{const b={};for(const[k,v]of Object.entries(d?.best||{}))if(Number.isInteger(v)&&v>0)b[k]=v;return{best:b,last:String(d?.last||''),reset:+d?.reset||0}};
+try{save=clean(JSON.parse(localStorage.getItem('mb-save')))}catch{}
+// Al juntar dos copias gana el menor puntaje, salvo que una se haya borrado después.
+function join(a,b){if(a.reset!=b.reset)return a.reset>b.reset?a:b;const best={...a.best};for(const k in b.best)best[k]=Math.min(best[k]||1e9,b.best[k]);return{best,last:a.last||b.last,reset:a.reset}}
+function keep(){try{localStorage.setItem('mb-save',JSON.stringify(save))}catch{}
+  if(remote)writing=writing.then(()=>remote.set(save)).catch(e=>console.warn('No se guardó en la cuenta:',e))}
+async function sync(){try{const[db,user]=await Promise.all([window.claude?.use?.('db'),window.claude?.use?.('user')]);if(!db||!user)return;const id=await user.id();if(!id)return;
+  const doc=db.doc(`data/users/${id}/progress`);
+  doc.onSnapshot(s=>{if(s.metadata?.fromCache)return;const d=clean(s.exists?s.data():null),m=join(save,d),first=!remote;remote=doc;save=m;
+    const same=JSON.stringify([Object.entries(m.best).sort(),m.reset])==JSON.stringify([Object.entries(d.best).sort(),d.reset]);
+    if(first&&!same)keep();else try{localStorage.setItem('mb-save',JSON.stringify(m))}catch{}
+    if(!$('menu').hidden)menu()},e=>console.warn('Sin copia en la cuenta:',e))}catch(e){console.warn('Sin copia en la cuenta:',e)}}
+
+const STAR='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6.2 6.8.8-5 4.6 1.3 6.7-6-3.4-6 3.4 1.3-6.7-5-4.6 6.8-.8z"/></svg>';
+const starsHtml=n=>[1,2,3].map(i=>i<=n?STAR.replace('<svg','<svg class="on"'):STAR).join('');
+let LV=[];
+// Miniatura de cada mesa con el dibujo 2D.
+function survey(){const old=[g,app,L,S,ox,oy];const c=document.createElement('canvas');g=c.getContext('2d');
+  for(let n=0;;n++){app=new wasm_bindgen.App(n);L=JSON.parse(app.level());S=190;ox=oy=.075*S;c.width=S*(L.w+.15);c.height=S*(L.h+.15);flowT={};draw();
+    LV.push({id:L.id,name:L.name,par:L.par,img:c.toDataURL(),stars:[...Array(L.par+2)].map((_,k)=>app.stars(k))});app.free();if(n+1>=L.count)break}
+  [g,app,L,S,ox,oy]=old;
+  $('grid').innerHTML=LV.map((l,i)=>`<button class="card" data-n="${i}"><img alt="" src="${l.img}"><span>${i+1}. ${l.name}</span><span class="st"></span><small></small></button>`).join('');
+  $('grid').onclick=e=>{const b=e.target.closest('.card');if(b)play(+b.dataset.n)}}
+const rate=l=>{const b=save.best[l.id];return b?l.stars[Math.min(b,l.par+1)]:0};
+function menu(){let sum=0;[...$('grid').children].forEach((c,i)=>{const l=LV[i],n=rate(l),b=save.best[l.id];sum+=n;c.querySelector('.st').innerHTML=starsHtml(n);c.querySelector('small').textContent=b?`Récord ${b}, par ${l.par}`:`Par ${l.par}`;c.setAttribute('aria-label',`Nivel ${i+1}, ${l.name}. ${b?n+' de 3 estrellas, récord '+b:'Sin terminar'}. Par ${l.par}`)});
+  $('tot').textContent=`${sum}/${LV.length*3}`;$('wipe').hidden=!sum;$('wipe').textContent='Borrar mi progreso';
+  // Sigue el último nivel si quedó sin terminar; si no, el primero pendiente.
+  let k=LV.findIndex(l=>l.id==save.last);if(k<0||save.best[LV[k].id])k=LV.findIndex(l=>!save.best[l.id]);const all=k<0;if(all)k=Math.max(0,LV.findIndex(l=>rate(l)<3));
+  $('go').innerHTML=`${sum?all?'Mejorar':'Continuar':'Jugar'}<small>${k+1}. ${LV[k].name}</small>`;$('go').onclick=()=>play(k);
+  $('menu').hidden=false}
+function play(n){$('menu').hidden=true;load(n);save.last=LV[n].id;keep();$(on3?'g':'t').focus({preventScroll:true})}
+function finish(){const n=app.score(),l=LV[lv],old=save.best[l.id],rec=!old||n<old;if(rec){save.best[l.id]=n;keep()}
+  const st=app.stars(n),d=n-L.par;$('wt').textContent=d<0?'¡Bajo par!':d?'¡Lo lograste!':'¡En el par!';$('wd2').innerHTML=starsHtml(st);
+  $('wd').textContent=`${n} ${n==1?'tiro':'tiros'}, par ${L.par}. `+(old?rec?`¡Nuevo récord! Antes ${old}`:`Tu récord: ${old}`:st<3?`Con ${L.par-1} o menos ganas 3 estrellas`:'¡Perfecto!');
+  $('next').textContent=lv+1<LV.length?'Siguiente nivel':'Ver mis estrellas';$('win').hidden=false;$('msg').hidden=true}
+
+function load(n){lv=n;app?.free();app=new wasm_bindgen.App(n);L=JSON.parse(app.level());prev=[...app.balls()];v3?.reset();fall=[];aim=null;
+  $('name').textContent=`${n+1}. ${L.name}`;$('par').textContent=L.par;$('win').hidden=true;
+  say(L.hint,7);hud();size()}
 function say(t,s=2.5){$('msg').textContent=t;$('msg').hidden=!t;note=time+s}
 function hud(){$('sc').textContent=app.score();$('tg').textContent=app.target()||'–'}
 function size(){const c3=$('g');if(on3){const d=Math.min(2,devicePixelRatio||1)*res,b=cv.parentElement;c3.width=Math.round(b.clientWidth*d);c3.height=Math.round(b.clientHeight*d);v3.resize(c3.width,c3.height);return}const b=cv.parentElement,m=.075,w=b.clientWidth-8,h=b.clientHeight-4;S=Math.min(w/(L.w+2*m),h/(L.h+2*m));
@@ -70,7 +124,7 @@ function zone(z,zi){const[bx,by,bw,bh]=box(z),k=z.kind,t=calm?0:time,F=z.force,g
   g.restore()}
 
 // Curvas de nivel: claras si sube, oscuras si baja.
-function relief([ramp,a,b,c,d,h]){g.fillStyle=h>0?'#ffffff16':'#00000022';for(let k=0;k<5;k++){g.beginPath();const q=k*ramp/5;ramp?g.roundRect(X(a+q),Y(b+q),(c-a-2*q)*S,(d-b-2*q)*S,S*.05):g.ellipse(X(a),Y(b),c*S*(1-k*.17),d*S*(1-k*.17),0,0,7);g.fill()}}
+function relief([ramp,a,b,c,d,h]){g.fillStyle=ramp==.001?'#f0842c':h>0?'#ffffff16':'#00000022';for(let k=0;k<5;k++){g.beginPath();const q=k*ramp/5;ramp?g.roundRect(X(a+q),Y(b+q),(c-a-2*q)*S,(d-b-2*q)*S,S*.05):g.ellipse(X(a),Y(b),c*S*(1-k*.17),d*S*(1-k*.17),0,0,7);g.fill()}}
 function ball(i,x,y,r){g.save();disc(x+r*.18,y+r*.28,r,'#0003');disc(x,y,r,COL[i]);
   if(i){disc(x,y,r*.58,'#fffaf0');g.fillStyle='#17323b';g.font=`800 ${r*.95}px Nunito,sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(i,x,y+r*.05)}
   disc(x-r*.38,y-r*.42,r*.2,'#ffffffb0');g.restore()}
@@ -123,11 +177,12 @@ function mode(m){on3=m&&!!v3;$('g').hidden=$('vw').hidden=!on3;cv.hidden=on3;siz
 function atlas(){const c=document.createElement('canvas');c.width=1280;c.height=128;const x=c.getContext('2d');x.fillStyle='#fff';x.font='800 104px Nunito,sans-serif';x.textAlign='center';x.textBaseline='middle';
   for(let i=1;i<10;i++)x.fillText(i,i*128+64,70);const d=x.getImageData(0,0,1280,128).data,o=new Uint8Array(1280*128);for(let i=0;i<o.length;i++)o[i]=d[i*4+3];return o}
 async function start3d(){try{await document.fonts?.load('800 104px Nunito');const c=$('g');c.width=c.height=64;v3=await wasm_bindgen.View3d.create(c,atlas());mode(true)}catch(e){v3=null;mode(false);console.warn('Sin 3D:',e)}}
-$('pv').onclick=()=>load((lv+L.count-1)%L.count);$('nx').onclick=()=>load((lv+1)%L.count);
-$('re').onclick=()=>load(lv);
-$('next').onclick=()=>load((lv+1)%L.count);
+$('re').onclick=$('again').onclick=()=>load(lv);
+$('mn').onclick=$('lvls').onclick=()=>menu();
+$('next').onclick=()=>lv+1<LV.length?play(lv+1):menu();
+let sure=0;$('wipe').onclick=()=>{if(Date.now()-sure>4000){sure=Date.now();$('wipe').textContent='¿Seguro? Toca otra vez para borrar';return}sure=0;save={best:{},last:'',reset:Date.now()};keep();menu()};
 
-function frame(ms){const dt=Math.min(.1,(ms-last)/1000);last=ms;time+=dt;frameDt=dt;
+function frame(ms){const dt=Math.min(.1,(ms-last)/1000);last=ms;if(!$('menu').hidden||!app){requestAnimationFrame(frame);return}time+=dt;frameDt=dt;
   const was=app.ready(),[bb,cu,pot,scr,wr,fe,la]=app.advance(dt),b=app.balls();
   if(bb)snd(1900,bb);if(cu)snd(170,cu*1.5,.09);
   if(la>.2)snd(120,la*2,.08);if(fe)snd(60,3,.4);
@@ -136,12 +191,12 @@ function frame(ms){const dt=Math.min(.1,(ms-last)/1000);last=ms;time+=dt;frameDt
   if(scr)say('Entró la blanca: +1 tiro');else if(fe)say('Cayó al hueco: regresa y +1 tiro');else if(wr)say('Fuera de orden: regresa y +1 tiro');
   if(pot||fe||(!was&&app.ready()))hud();
   if(note&&time>note){$('msg').hidden=true;note=0}
-  if(app.won()&&$('win').hidden){hud();const d=app.score()-L.par;$('wt').textContent=d<0?'¡Bajo par!':d?'¡Lo lograste!':'¡En el par!';$('wd').textContent=`${app.score()} tiros, par ${L.par}`;$('next').textContent=lv+1<L.count?'Siguiente nivel':'Volver al primero';$('win').hidden=false;$('msg').hidden=true}
+  if(app.won()&&$('win').hidden){hud();finish()}
   // Si el teléfono no llega a unos 35 cuadros por segundo, baja la resolución.
   if(on3&&!document.hidden){slow=dt>.029?slow+1:Math.max(0,slow-.5);if(slow>45&&res>.5){res*=.75;slow=0;size()}}
   const p=aim?.p||0;$('pw').hidden=!p;if(p){const b=$('pw').firstChild;b.style.width=p*100+'%';b.style.background=p>.75?'var(--red)':''}
   if(on3)v3.draw(app,dt,calm,...(aim?.d||[0,-1]),p,...spin);else draw();requestAnimationFrame(frame)}
 addEventListener('resize',()=>L&&size());
-try{wasm_bindgen.initSync({module:Uint8Array.from(atob(MINI_BILLAR_WASM),c=>c.charCodeAt(0))});drawSpin();load(Math.min(2,store.get()));requestAnimationFrame(t=>{last=t;frame(t)});start3d();window.__app=()=>app}
-catch(e){say('No se pudo cargar el juego: '+e.message,1e9)}
+try{wasm_bindgen.initSync({module:Uint8Array.from(atob(MINI_BILLAR_WASM),c=>c.charCodeAt(0))});drawSpin();survey();load(0);menu();requestAnimationFrame(t=>{last=t;frame(t)});start3d();sync();window.__app=()=>app}
+catch(e){$('go').textContent='No se pudo cargar el juego: '+e.message}
 }</script></body></html>

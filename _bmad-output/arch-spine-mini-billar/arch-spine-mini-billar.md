@@ -82,6 +82,11 @@ flowchart LR
 - **Evita:** que las lomas lancen bolas sin querer y cambien niveles ya ajustados.
 - **Regla:** solo despega donde el suelo se corta. En el aire no hay fricción ni superficie. Los choques de una bola en el aire usan la altura dibujada (`TALL`), y cada obstáculo tiene su altura en `WALL_TOP`, `POST_TOP` y `MOVER_TOP`. La banda del borde usa una altura muy grande, nunca infinita: al interpolar daría un valor inválido.
 
+### AD-11: El progreso se guarda por `id` de nivel
+- **Aplica a:** `game`, `web`
+- **Evita:** perder o mezclar récords al reordenar o renombrar niveles.
+- **Regla:** `Level::id` no cambia nunca. Las estrellas salen de `game::stars`. Si un nivel cambia tanto que su récord ya no es justo, se le pone un `id` nuevo.
+
 ## Convenciones
 
 | Tema | Convención |

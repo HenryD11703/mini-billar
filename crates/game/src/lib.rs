@@ -15,6 +15,15 @@ pub fn strength(pull: f64) -> f64 {
     0.03 + 0.97 * pull.clamp(0.0, 1.0).powi(2)
 }
 
+/// Estrellas al terminar: 3 bajo par, 2 en el par, 1 por terminar.
+pub fn stars(score: u32, par: u32) -> u32 {
+    match score.cmp(&par) {
+        std::cmp::Ordering::Less => 3,
+        std::cmp::Ordering::Equal => 2,
+        std::cmp::Ordering::Greater => 1,
+    }
+}
+
 #[derive(Clone)]
 pub struct Game {
     pub level: usize,
@@ -240,6 +249,13 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn estrellas_y_nombres_de_niveles() {
+        assert_eq!([3, 4, 5].map(|s| stars(s, 4)), [3, 2, 1]);
+        let ids: std::collections::HashSet<_> = LEVELS.iter().map(|l| l.id).collect();
+        assert_eq!(ids.len(), LEVELS.len());
     }
 
     #[test]
