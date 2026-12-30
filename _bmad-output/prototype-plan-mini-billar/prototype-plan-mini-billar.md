@@ -32,8 +32,8 @@ Un juego que mezcla billar y minigolf, hecho en Rust con motor de físicas y mot
 
 - Solo cuenta la bola con el número más bajo que quede en la mesa.
 - Una bola metida fuera de orden vuelve a su lugar y suma 1 tiro.
-- Si entra la blanca, vuelve a su lugar y suma 1 tiro.
-- Una bola que cae en un hueco vuelve a su lugar y suma 1 tiro.
+- Si la blanca entra o cae en un hueco, vuelve a donde estaba antes del tiro y suma 1, como en golf.
+- Cualquier otra bola que cae en un hueco vuelve a su lugar inicial y suma 1 tiro.
 - El nivel termina al meter la última bola.
 
 ## Menú y progreso
@@ -105,10 +105,19 @@ Cada peligro hace una sola cosa, para que el jugador pueda anticiparla. Todos ti
 7. La loma.
 8. Los hoyos.
 9. La meseta.
-10. El salto: un hueco que cruza toda la mesa.
+10. El salto: saltar el hueco o cruzar un puente angosto.
 11. La cerca: saltarla o rodearla por la arena.
 12. El barranco: saltar por el centro o rodearlo por aceite o hielo.
 13. El molino: todos los peligros juntos, sin desniveles.
+14. El embudo: un hoyo enorme al centro.
+15. Las dunas: lomas y arena.
+16. El despegue: hielo antes de la rampa y viento durante el vuelo.
+17. El foso: una corriente en U alrededor de una meseta.
+18. Las compuertas: paredes con postes que abren y cierran el paso.
+19. Doble salto: dos huecos con puentes en lados opuestos.
+20. La gran final: cinco bolas y casi todos los peligros.
+
+**Par:** sale de partidas simuladas con puntería humana (0.6° y 5% de fuerza de error). Se pone un poco por debajo de la mediana. No se baja el par de un nivel ya publicado, para no quitar estrellas.
 
 ## Construcción
 
@@ -118,7 +127,7 @@ Esto es un prototipo. Las físicas se ajustaron con una vista 2D; ahora la princ
 
 - Pruebas automáticas de físicas: choques, rodado, que ninguna bola se salga y que el mismo tiro dé siempre el mismo resultado.
 - Un buscador de tiros confirma que cada nivel se puede terminar.
-- Henry juega los trece niveles y dice qué se siente mal.
+- Henry juega los veinte niveles y dice qué se siente mal.
 
 **Primera prueba (29 de diciembre):** la fuerza estaba bien. El agua casi no se notaba, faltaba definir qué hace cada peligro, los obstáculos eran muy sencillos y la blanca seguía como en hielo. Se subió la resistencia del paño de 0.012 a 0.04: con 70% de fuerza, la blanca pasó de rodar 1.60 m a 0.94 m después de chocar.
 
@@ -132,5 +141,6 @@ Esto es un prototipo. Las físicas se ajustaron con una vista 2D; ahora la princ
 
 ## Después del prototipo
 
-1. Más niveles.
-2. Versión de escritorio.
+1. Ajustar los niveles nuevos con lo que diga Henry.
+2. Dos jugadores por turnos.
+3. Versión de escritorio.

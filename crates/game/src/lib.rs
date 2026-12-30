@@ -88,6 +88,8 @@ impl Game {
             return false;
         }
         self.strokes += 1;
+        // Si la blanca cae, regresa a donde estaba antes del tiro, como en golf.
+        self.spots[0] = self.world.balls[0].pos;
         self.playing = true;
         self.waited = 0.0;
         self.world.shoot(0, dir, power.min(1.0) * MAX_SPEED, side, top);
@@ -258,6 +260,43 @@ mod tests {
         assert_eq!(ids.len(), LEVELS.len());
     }
 
+    /// Desde cualquier lugar de la mesa se puede volver a cualquier otro sin saltar.
+    /// Si no, la blanca o una bola podrían quedar atrapadas del lado equivocado.
+    #[test]
+    fn nadie_queda_atrapado() {
+        for (l, level) in LEVELS.iter().enumerate() {
+            let t = (level.build)().table;
+            let (nx, ny) = (50i32, 90i32);
+            let at = |i: i32, j: i32| dvec2(i as f64 + 0.5, j as f64 + 0.5) * 0.02;
+            let free = |i: i32, j: i32| {
+                let p = at(i, j);
+                p.cmpgt(DVec2::splat(R)).all()
+                    && p.cmplt(t.size - R).all()
+                    && !t.in_pit(p)
+                    && t.posts.iter().all(|c| c.c.distance(p) > c.r + R)
+                    && t.walls.iter().all(|w| {
+                        let ab = w.b - w.a;
+                        let u = ((p - w.a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0);
+                        (w.a + ab * u).distance(p) > R
+                    })
+                    // Encima de una rampa siempre se puede rodar hacia atrás.
+                    && t.reliefs.iter().all(|r| !matches!(r, physics::Relief::Ramp { .. }) || r.at(p).0 == 0.0)
+            };
+            let all: Vec<_> =
+                (0..nx).flat_map(|i| (0..ny).map(move |j| (i, j))).filter(|c| free(c.0, c.1)).collect();
+            let mut seen = std::collections::HashSet::from([all[0]]);
+            let mut todo = vec![all[0]];
+            while let Some((i, j)) = todo.pop() {
+                for c in [(i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)] {
+                    if free(c.0, c.1) && seen.insert(c) {
+                        todo.push(c);
+                    }
+                }
+            }
+            assert_eq!(seen.len(), all.len(), "nivel {}", l + 1);
+        }
+    }
+
     #[test]
     fn mismo_tiro_mismo_resultado() {
         let play = || {
@@ -301,9 +340,10 @@ mod tests {
     fn la_blanca_regresa_con_castigo() {
         let mut g = corner(1);
         g.world.balls[1].pos = dvec2(0.8, 1.2);
+        let from = g.world.balls[0].pos;
         g.shoot(dvec2(-1.0, -1.0), 0.4, 0.0, 0.0);
         settle(&mut g);
-        assert!(g.world.balls[0].on_table);
+        assert!(g.world.balls[0].on_table && g.world.balls[0].pos.distance(from) < 0.1);
         assert_eq!(g.score(), 2);
     }
 }

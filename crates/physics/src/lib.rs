@@ -14,6 +14,10 @@ pub const POST_TOP: f64 = 0.035;
 pub const MOVER_TOP: f64 = 0.045;
 /// Escalón que una bola sube sin chocar.
 const STEP: f64 = 0.004;
+/// Choques que se resuelven como máximo en un paso.
+const MAX_HITS: usize = 128;
+/// Un acercamiento más lento (m/s) es ruido de redondeo, no un choque.
+const NUDGE: f64 = 1e-9;
 const LAND_E: f64 = 0.35;
 const BALL_E: f64 = 0.95;
 const BALL_MU: f64 = 0.06;
@@ -246,11 +250,12 @@ pub struct Ball {
     anchor: DVec2,
     still: u32,
     boosted: f64,
+    tangled: bool,
 }
 
 impl Ball {
     pub fn at(pos: DVec2) -> Self {
-        Ball { pos, vel: DVec2::ZERO, spin: DVec3::ZERO, on_table: true, rot: DQuat::IDENTITY, air: false, z: 0.0, vz: 0.0, anchor: pos, still: 0, boosted: 0.0 }
+        Ball { pos, vel: DVec2::ZERO, spin: DVec3::ZERO, on_table: true, rot: DQuat::IDENTITY, air: false, z: 0.0, vz: 0.0, anchor: pos, still: 0, boosted: 0.0, tangled: false }
     }
     /// Velocidad del punto que toca el paño.
     pub fn slip(&self) -> DVec2 {
@@ -331,7 +336,7 @@ enum Hit {
 /// Tiempo hasta que un punto que se mueve llega a distancia `r` del origen.
 fn toi(d: DVec2, v: DVec2, r: f64) -> Option<f64> {
     let b = d.dot(v);
-    if b >= 0.0 {
+    if b >= -NUDGE * r {
         return None;
     }
     let c = d.length_squared() - r * r;
@@ -447,8 +452,11 @@ impl World {
             posts.push((Circle { c, r: m.r }, (m.at(self.time + DT) - c) / DT, MOVER_TOP));
         }
         let mut left = DT;
-        // Si se agota el límite, las bolas esperan al siguiente paso: nunca atraviesan nada.
-        for _ in 0..256 {
+        // Un montón de bolas apretadas puede chocar sin fin dentro de un mismo paso.
+        // Tras varios choques dejan de rebotar y, si ni así acaban, pierden velocidad:
+        // esperan al siguiente paso sin atravesar nada ni acumular fuerza.
+        let mut tangled = true;
+        for k in 0..MAX_HITS {
             let next = self.next_hit(left, &posts);
             let t = next.map_or(left, |n| n.0);
             self.advance(t, events);
@@ -456,10 +464,26 @@ impl World {
                 c.c += *v * t;
             }
             left -= t;
-            match next {
-                Some((_, hit)) => self.resolve(hit, events),
-                None => break,
+            let Some((_, hit)) = next else {
+                tangled = false;
+                break;
+            };
+            self.resolve(hit, k > MAX_HITS / 4, events);
+            if k > MAX_HITS * 3 / 4 {
+                let (a, b) = match hit {
+                    Hit::Balls(a, b, _) => (a, b),
+                    Hit::Fixed(a, ..) => (a, a),
+                };
+                self.balls[a].tangled = true;
+                self.balls[b].tangled = true;
             }
+        }
+        for b in &mut self.balls {
+            if tangled && b.tangled {
+                b.vel *= 0.5;
+                b.spin *= 0.5;
+            }
+            b.tangled = false;
         }
         self.fly(&before, events);
         self.unstick(events);
@@ -535,7 +559,7 @@ impl World {
                 let over = reach - d.length();
                 if over > 1e-5 {
                     let n = d.normalize_or(DVec2::X);
-                    self.resolve(Hit::Balls(i, j, dz), events);
+                    self.resolve(Hit::Balls(i, j, dz), false, events);
                     self.balls[i].pos -= n * over * 0.5;
                     self.balls[j].pos += n * over * 0.5;
                 }
@@ -599,7 +623,7 @@ impl World {
                 dist = -dist;
             }
             let vn = v.dot(n);
-            if vn < 0.0 {
+            if vn < -NUDGE {
                 let t = ((dist - R) / -vn).max(0.0);
                 let u = (p + v * t - w.a).dot(ab) / ab.length_squared();
                 let top = w.top[0] + (w.top[1] - w.top[0]) * u.clamp(0.0, 1.0);
@@ -649,7 +673,8 @@ impl World {
         best
     }
 
-    fn resolve(&mut self, hit: Hit, events: &mut Vec<Event>) {
+    /// `soft`: sin rebote.
+    fn resolve(&mut self, hit: Hit, soft: bool, events: &mut Vec<Event>) {
         match hit {
             Hit::Balls(i, j, dz) => {
                 let (mut a, mut b) = (self.balls[i], self.balls[j]);
@@ -660,7 +685,7 @@ impl World {
                 let t = n.perp();
                 let rel = a.vel - b.vel;
                 let vn = (rel.dot(n) * flat + (a.vz - b.vz) * TALL * up).max(0.0);
-                let e = if vn < 0.02 { 0.0 } else { BALL_E };
+                let e = if soft || vn < 0.02 { 0.0 } else { BALL_E };
                 let jn = 0.5 * (1.0 + e) * vn;
                 let s = rel.dot(t) + R * (a.spin.z + b.spin.z);
                 let jt = (-s / 7.0).clamp(-BALL_MU * jn, BALL_MU * jn);
@@ -682,7 +707,7 @@ impl World {
                 let b = &mut self.balls[i];
                 b.vel -= by;
                 let vn = (-b.vel.dot(n)).max(0.0);
-                let e = if vn < 0.02 { 0.0 } else { WALL_E };
+                let e = if soft || vn < 0.02 { 0.0 } else { WALL_E };
                 let jn = (1.0 + e) * vn;
                 let t = n.perp();
                 let s = b.vel.dot(t) - R * b.spin.z;

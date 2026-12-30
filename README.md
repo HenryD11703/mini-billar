@@ -12,6 +12,8 @@ Billar con peligros de minigolf, en Rust y con motor de físicas propio.
 ```sh
 cargo test                                   # pruebas
 cargo run --release -p game --example solve  # ¿se puede ganar cada nivel?
+cargo run --release -p game --example solve 14 20 5  # par: 5 personas simuladas, niveles 14 a 20
+cargo run --release -p game --example stuck  # ¿algún tiro no termina?
 cargo run --release -p game --example feel   # cuánto tarda la mesa en detenerse
 ./build-web.sh                               # compila a dist/ (abre dist/index.html)
 ```

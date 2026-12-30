@@ -59,20 +59,27 @@ pub struct Level {
     pub build: fn() -> Built,
 }
 
-pub const LEVELS: [Level; 13] = [
-    Level { id: "clean", name: "Paño limpio", hint: "Un dedo: tira hacia atrás y suelta. Dos dedos: cámara", par: 4, build: clean },
+pub const LEVELS: [Level; 20] = [
+    Level { id: "clean", name: "Paño limpio", hint: "Un dedo jala el taco, dos mueven la cámara", par: 5, build: clean },
     Level { id: "sand", name: "La trampa", hint: "La arena frena la bola: pégale más fuerte", par: 5, build: sand },
-    Level { id: "ice", name: "La pista", hint: "El hielo acelera la bola: pégale suave", par: 5, build: ice },
-    Level { id: "oil", name: "El derrame", hint: "El aceite curva la bola hacia donde gira", par: 5, build: oil },
+    Level { id: "ice", name: "La pista", hint: "El hielo acelera la bola: pégale suave", par: 7, build: ice },
+    Level { id: "oil", name: "El derrame", hint: "El aceite curva la bola hacia donde gira", par: 6, build: oil },
     Level { id: "river", name: "El río", hint: "El agua arrastra la bola hacia la tronera", par: 5, build: river },
-    Level { id: "gale", name: "Ventarrón", hint: "Viento por ráfagas: espera la calma", par: 6, build: gale },
-    Level { id: "hill", name: "La loma", hint: "La loma desvía: pásala con fuerza o rodéala", par: 6, build: hill },
+    Level { id: "gale", name: "Ventarrón", hint: "Viento por ráfagas: espera la calma", par: 7, build: gale },
+    Level { id: "hill", name: "La loma", hint: "La loma desvía: pásala con fuerza o rodéala", par: 7, build: hill },
     Level { id: "hollows", name: "Los hoyos", hint: "Los hoyos atrapan la bola si va despacio", par: 6, build: hollows },
     Level { id: "mesa", name: "La meseta", hint: "Sube la rampa sin pasarte del otro lado", par: 6, build: mesa },
-    Level { id: "leap", name: "El salto", hint: "Sube la rampa con fuerza y salta el hueco", par: 7, build: leap },
+    Level { id: "leap", name: "El salto", hint: "Salta con fuerza o cruza el puente angosto", par: 9, build: leap },
     Level { id: "fence", name: "La cerca", hint: "Sáltala o busca el paso de la derecha", par: 6, build: fence },
     Level { id: "gorge", name: "El barranco", hint: "Salta por el centro o rodéalo con cuidado", par: 7, build: gorge },
     Level { id: "mill", name: "El molino", hint: "Solo chocan las puntas del molino", par: 7, build: mill },
+    Level { id: "funnel", name: "El embudo", hint: "Todo rueda al centro: rodéalo o crúzalo", par: 8, build: funnel },
+    Level { id: "dunes", name: "Las dunas", hint: "Lomas y arena: mide bien la fuerza", par: 7, build: dunes },
+    Level { id: "takeoff", name: "El despegue", hint: "El hielo impulsa y el viento desvía el vuelo", par: 9, build: takeoff },
+    Level { id: "moat", name: "El foso", hint: "La corriente rodea la meseta: aprovéchala", par: 7, build: moat },
+    Level { id: "gates", name: "Las compuertas", hint: "Espera a que se abra el paso", par: 6, build: gates },
+    Level { id: "double", name: "Doble salto", hint: "Salta los huecos o usa los puentes", par: 7, build: double },
+    Level { id: "final", name: "La gran final", hint: "Cinco bolas y de todo un poco. ¡Suerte!", par: 9, build: finale },
 ];
 
 const W: f64 = 1.0;
@@ -227,7 +234,7 @@ fn mesa() -> Built {
 
 fn leap() -> Built {
     let mut t = table();
-    t.pits.push([dvec2(0.0, 0.6), dvec2(W, 0.75)]);
+    t.pits.push([dvec2(0.0, 0.6), dvec2(0.83, 0.74)]);
     t.add_ramp(dvec2(0.5, 1.02), dvec2(0.5, 0.79), 0.17, 0.036);
     finish(t, &[], &[(0.5, 1.5), (0.16, 1.2), (0.25, 0.25), (0.75, 0.25)])
 }
@@ -264,4 +271,86 @@ fn mill() -> Built {
         (Kind::Wind, 2, rect(0.7, 0.1, 0.98, 0.5), DVec2::Y),
     ];
     finish(t, &zones, &[(0.5, 1.55), (0.3, 0.93), (0.82, 0.32), (0.5, 0.17)])
+}
+
+fn funnel() -> Built {
+    let mut t = table();
+    t.reliefs.push(bump(0.5, 0.82, 0.34, 0.36, -0.036));
+    t.posts.extend([post(0.32, 0.36, 0.035), post(0.68, 0.36, 0.035)]);
+    let zones = [
+        (Kind::Ice, 1, ellipse(0.5, 1.27, 0.14, 0.07), DVec2::ZERO),
+        (Kind::Sand, 2, ellipse(0.12, 0.62, 0.09, 0.12), DVec2::ZERO),
+    ];
+    finish(t, &zones, &[(0.5, 1.55), (0.12, 0.4), (0.87, 0.55), (0.5, 0.82), (0.5, 0.22)])
+}
+
+fn dunes() -> Built {
+    let mut t = table();
+    t.reliefs.extend([
+        bump(0.28, 1.06, 0.2, 0.17, 0.024),
+        bump(0.7, 0.8, 0.2, 0.17, 0.026),
+        bump(0.3, 0.46, 0.19, 0.16, 0.022),
+    ]);
+    let zones = [
+        (Kind::Sand, 2, ellipse(0.72, 1.12, 0.17, 0.1), DVec2::ZERO),
+        (Kind::Sand, 1, ellipse(0.28, 0.76, 0.16, 0.09), DVec2::ZERO),
+        (Kind::Sand, 3, ellipse(0.72, 0.42, 0.13, 0.09), DVec2::ZERO),
+    ];
+    finish(t, &zones, &[(0.5, 1.5), (0.28, 0.76), (0.88, 0.58), (0.72, 0.42), (0.45, 0.18)])
+}
+
+fn takeoff() -> Built {
+    let mut t = table();
+    t.pits.push([dvec2(0.2, 0.64), dvec2(0.8, 0.77)]);
+    t.add_ramp(dvec2(0.5, 1.08), dvec2(0.5, 0.83), 0.2, 0.036);
+    let zones = [
+        (Kind::Ice, 1, rect(0.4, 1.14, 0.6, 1.36), DVec2::ZERO),
+        (Kind::Wind, 1, rect(0.0, 0.44, W, 0.82), DVec2::X),
+    ];
+    finish(t, &zones, &[(0.5, 1.55), (0.15, 1.2), (0.3, 0.3), (0.78, 0.32), (0.5, 0.17)])
+}
+
+fn moat() -> Built {
+    let mut t = table();
+    let (min, max) = (dvec2(0.29, 0.6), dvec2(0.71, 1.1));
+    t.reliefs.push(Relief::Mesa { min, max, ramp: 0.13, h: 0.026 });
+    let zones = [
+        // Forma de U: si se cerrara, una bola daría vueltas sin parar.
+        (Kind::Water, 2, rect(0.72, 0.58, W, 1.2), DVec2::NEG_Y),
+        (Kind::Water, 2, rect(0.28, 0.44, W, 0.58), DVec2::NEG_X),
+        (Kind::Water, 2, rect(0.0, 0.44, 0.28, 1.12), DVec2::Y),
+    ];
+    finish(t, &zones, &[(0.5, 1.55), (0.5, 0.85), (0.2, 0.26), (0.8, 0.26), (0.5, 0.16)])
+}
+
+fn gates() -> Built {
+    let mut t = table();
+    t.walls.extend([wall(0.0, 1.2, 0.32, 1.2), wall(0.68, 1.2, W, 1.2), wall(0.25, 0.64, 0.75, 0.64)]);
+    t.movers.extend([slider(0.38, 1.07, 0.62, 1.07, 3.2), slider(0.25, 0.51, 0.75, 0.51, 4.4)]);
+    let zones = [(Kind::Oil, 1, ellipse(0.13, 0.64, 0.09, 0.09), DVec2::X)];
+    finish(t, &zones, &[(0.5, 1.5), (0.5, 0.82), (0.14, 0.36), (0.86, 0.36), (0.5, 0.2)])
+}
+
+fn double() -> Built {
+    let mut t = table();
+    t.pits.extend([[dvec2(0.0, 1.13), dvec2(0.83, 1.22)], [dvec2(0.17, 0.45), dvec2(W, 0.54)]]);
+    t.add_ramp(dvec2(0.35, 1.46), dvec2(0.35, 1.25), 0.24, 0.034);
+    t.add_ramp(dvec2(0.65, 0.78), dvec2(0.65, 0.57), 0.24, 0.034);
+    finish(t, &[], &[(0.5, 1.62), (0.2, 0.75), (0.25, 0.2), (0.78, 0.2)])
+}
+
+fn finale() -> Built {
+    let mut t = table();
+    windmill(&mut t, 0.5, 0.78, 0.17, 3, 1.3);
+    t.reliefs.extend([bump(0.17, 0.52, 0.13, 0.13, -0.02), bump(0.83, 0.52, 0.13, 0.13, 0.018)]);
+    t.pits.push([dvec2(0.4, 0.38), dvec2(0.6, 0.48)]);
+    let zones = [
+        (Kind::Water, 2, rect(0.0, 1.2, W, 1.34), DVec2::X),
+        (Kind::Oil, 1, ellipse(0.2, 1.03, 0.085, 0.085), DVec2::X),
+        (Kind::Ice, 1, ellipse(0.8, 1.03, 0.1, 0.08), DVec2::ZERO),
+        (Kind::Sand, 3, ellipse(0.5, 0.2, 0.12, 0.08), DVec2::ZERO),
+        (Kind::Wind, 2, rect(0.7, 0.08, 0.98, 0.34), DVec2::NEG_X),
+    ];
+    let spots = [(0.5, 1.6), (0.17, 0.52), (0.82, 0.24), (0.5, 0.2), (0.2, 0.24), (0.86, 0.78)];
+    finish(t, &zones, &spots)
 }

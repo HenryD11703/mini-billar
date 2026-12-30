@@ -87,6 +87,11 @@ flowchart LR
 - **Evita:** perder o mezclar récords al reordenar o renombrar niveles.
 - **Regla:** `Level::id` no cambia nunca. Las estrellas salen de `game::stars`. Si un nivel cambia tanto que su récord ya no es justo, se le pone un `id` nuevo.
 
+### AD-12: Todo tiro termina y nadie queda atrapado
+- **Aplica a:** `physics`, `game`
+- **Evita:** niveles congelados o imposibles de terminar.
+- **Regla:** los acercamientos menores a `NUDGE` no son choques, y un paso resuelve como máximo `MAX_HITS`. Las corrientes no forman circuitos cerrados. Desde cualquier punto de la mesa se llega a cualquier otro sin saltar; lo revisa la prueba `nadie_queda_atrapado`.
+
 ## Convenciones
 
 | Tema | Convención |
@@ -110,6 +115,7 @@ flowchart LR
 
 - `cargo test --release` pasa.
 - `cargo run --release -p game --example solve` gana todos los niveles.
+- `cargo run --release -p game --example stuck` no encuentra tiros sin fin.
 - `./build-web.sh` compila y se revisa una captura de cada nivel que cambió.
 
 ## Para después
@@ -117,4 +123,4 @@ flowchart LR
 | Decisión | Cuándo |
 |---|---|
 | Ventana de escritorio con `winit` | Al empezar la versión de escritorio; hoy los números de las bolas los dibuja el navegador y ahí harán falta incluidos |
-| Niveles en archivos en vez de código | Cuando haya un editor o más de 15 niveles |
+| Niveles en archivos en vez de código | Cuando haya un editor; con 20 niveles el código sigue siendo corto y claro |
